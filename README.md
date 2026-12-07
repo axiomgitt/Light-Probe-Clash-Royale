@@ -1,5 +1,8 @@
 # Light Probe — Clash Royale Graveyard AI & Out-of-Process Probe
-
+[![CI](https://github.com/axiomgitt/Light-Probe-Clash-Royale/actions/workflows/ci.yml/badge.svg)](https://github.com/axiomgitt/Light-Probe-Clash-Royale/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Hugging Face](https://img.shields.io/badge/Hugging%20Face-Weights-yellow)](https://huggingface.co/axiomgitt/clash-royale-graveyard-ai)
+[![Discord](https://img.shields.io/badge/Discord-Join-5865F2)](https://discord.gg/cQN77Ngv7)
 > ⚠️ **Educational & Research Disclaimer**
 > This repository is strictly for **educational and learning purposes**.
 > **Do NOT use it on Ladder or in online matchmaking.** It is intended solely for **Training Camp** or **Friendly Battles** against willing participants.
