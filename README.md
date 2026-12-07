@@ -29,6 +29,31 @@ Open-source Windows package featuring a **Clash Royale AI with free weights for 
 3. Download/clone this repository, then place `v7_upd_300.pt` and `v3_upd_300.pt` from **[Hugging Face](https://huggingface.co/axiomgitt/clash-royale-graveyard-ai)** into the `modele/` folder.
 4. Run `install.bat` once to create `.venv` and install PyTorch & dependencies.
 5. Launch `.venv\Scripts\pythonw.exe agent\light_launcher.py` (or `Light_AI_Launcher.exe`), click **Prepare probe (MuMu)**, then **Start Light AI**.
+### Architecture & Internal Protocol
+```text
+Clash Royale (x86_64, MuMu)
+  └─ /proc/<pid>/mem (read-only, no hooks)
+       │
+       ▼
+probe/out/cr_reader (TCP 127.0.0.1:26789)
+  ├─ JSON protocol: status | live-status | attest | observe | observe-atomic
+  ├─ Rich telemetry: native-rich-telemetry.v3 (players, elixir, hands, entities, areas, projectiles)
+  └─ Attestation: SHA-256 + libg.so build-id pinning
+       │
+       ▼
+agent/light_bridge.py
+  ├─ ObservationV1 -> PolicySessionV4 (LSTM + PPO) -> ActionV1
+  └─ Executes card plays via ADB / raw touch input (tapdev.sh) with play confirmation
+       │
+       ▼
+agent/light_launcher.py (Windows Tkinter GUI)
+```
+For memory offsets, vtables, and full protocol details, see [probe/READER.md](Light_probev1/probe/READER.md).
 
+### Automated Tests
+Unit tests cover geometry profiles, pending-elixir tracking, rich telemetry events, and automator guards:
+```bash
+python -m unittest discover -s Light_probev1/agent -p "test_light_bridge.py" -v
+```
 ### License
 Released under the [MIT License](LICENSE) (open source).
