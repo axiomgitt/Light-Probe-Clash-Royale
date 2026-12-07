@@ -1,0 +1,12 @@
+{
+  "schema": "firstlight-offline-engine.v1",
+  "package": "nullsroyale.rel.free",
+  "apk_version": "16.635.1",
+  "apk_version_code": 160635001,
+  "abi": "arm64-v8a",
+  "apk_sha256": "1657dadcd3fe5e7c6f5dd3ff97e7dac51dbe52e8cbf762485afabf24ac13995c",
+  "libg_sha256": "0b580222e5a3502cf153bb5e6297ec32d2b154b605b777c74873dd75722e4eaa",
+  "resource_directory": "nr_16.635.1_release_951fe421",
+  "runtime_content_version": "16.635.93",
+  "runtime_fingerprint_sha256": "553c8f15afda43629f6136ddbae14c0f16e701c58f1df11108af3ed5414004b4"
+}
