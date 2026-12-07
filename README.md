@@ -16,10 +16,19 @@ Open-source Windows package featuring a **Clash Royale AI with free weights for 
 ### Model Weights (Hugging Face)
 👉 Download the free `.pt` weights (`v7_upd_300.pt` and `v3_upd_300.pt`) here:
 **[https://huggingface.co/axiomgitt/clash-royale-graveyard-ai](https://huggingface.co/axiomgitt/clash-royale-graveyard-ai)**
+
+
+
 <p align="center">
-  <img width="32%" alt="Light AI Interface 1" src="https://github.com/user-attachments/assets/e11b36b6-d1c9-4fc7-8855-13d707d3a20f" />
-  <img width="32%" alt="Light AI Interface 3" src="https://github.com/user-attachments/assets/cbbf7e37-09f4-4be9-bfa7-e3919a391da2" />
+  <img width="48%" alt="Light AI Interface 1" src="https://github.com/user-attachments/assets/e11b36b6-d1c9-4fc7-8855-13d707d3a20f" />
+  <img width="48%" alt="Light AI Interface 2" src="https://github.com/user-attachments/assets/cbbf7e37-09f4-4be9-bfa7-e3919a391da2" />
 </p>
+
+
+https://github.com/user-attachments/assets/11195712-b86d-48a4-8a3e-d65e62beb88a
+
+
+
 ### What's Included
 - **Out-of-process probe (`probe/out/cr_reader` & `probe/cr_reader.c`)**:
   - Reads live battle state directly via `/proc/<pid>/mem` without injecting hooks, `dlopen`, `LD_PRELOAD`, or writing into the game process (Clash Royale build `160635013` x86_64).
