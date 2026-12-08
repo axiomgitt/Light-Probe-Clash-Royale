@@ -1,1 +1,0 @@
-"""Buttercup model package."""
