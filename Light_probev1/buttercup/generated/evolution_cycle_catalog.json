@@ -1,0 +1,232 @@
+{
+ "schema": "apk_evolution_cycle_rules_v1",
+ "build_id": "160402020",
+ "rules": [
+  {
+   "base_card": "Knight",
+   "evolved_card": "Knight_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "Archer",
+   "evolved_card": "Archer_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "Pekka",
+   "evolved_card": "Pekka_EV1",
+   "normal_plays_before_evolution": 1
+  },
+  {
+   "base_card": "Witch",
+   "evolved_card": "Witch_EV1",
+   "normal_plays_before_evolution": 1
+  },
+  {
+   "base_card": "Barbarians",
+   "evolved_card": "Barbarians_EV1",
+   "normal_plays_before_evolution": 1
+  },
+  {
+   "base_card": "Skeletons",
+   "evolved_card": "Skeletons_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "Valkyrie",
+   "evolved_card": "Valkyrie_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "SkeletonArmy",
+   "evolved_card": "SkeletonArmy_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "Bomber",
+   "evolved_card": "Bomber_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "Musketeer",
+   "evolved_card": "Musketeer_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "BabyDragon",
+   "evolved_card": "BabyDragon_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "Wizard",
+   "evolved_card": "Wizard_EV1",
+   "normal_plays_before_evolution": 1
+  },
+  {
+   "base_card": "MinionHorde",
+   "evolved_card": "MinionHorde_EV1",
+   "normal_plays_before_evolution": 1
+  },
+  {
+   "base_card": "RoyalGiant",
+   "evolved_card": "RoyalGiant_EV1",
+   "normal_plays_before_evolution": 1
+  },
+  {
+   "base_card": "Princess",
+   "evolved_card": "Princess_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "IceSpirits",
+   "evolved_card": "IceSpirits_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "RageBarbarian",
+   "evolved_card": "RageBarbarian_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "BattleRam",
+   "evolved_card": "BattleRam_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "InfernoDragon",
+   "evolved_card": "InfernoDragon_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "BlowdartGoblin",
+   "evolved_card": "BlowdartGoblin_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "AngryBarbarians",
+   "evolved_card": "AngryBarbarians_EV1",
+   "normal_plays_before_evolution": 1
+  },
+  {
+   "base_card": "Hunter",
+   "evolved_card": "Hunter_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "AxeMan",
+   "evolved_card": "AxeMan_EV1",
+   "normal_plays_before_evolution": 1
+  },
+  {
+   "base_card": "RoyalRecruits",
+   "evolved_card": "RoyalRecruits_EV1",
+   "normal_plays_before_evolution": 1
+  },
+  {
+   "base_card": "Bats",
+   "evolved_card": "Bats_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "Ghost",
+   "evolved_card": "Ghost_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "MegaKnight",
+   "evolved_card": "MegaKnight_EV1",
+   "normal_plays_before_evolution": 1
+  },
+  {
+   "base_card": "SkeletonBalloon",
+   "evolved_card": "SkeletonBalloon_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "Wallbreakers",
+   "evolved_card": "Wallbreakers_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "RoyalHogs",
+   "evolved_card": "RoyalHogs_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "GoblinGiant",
+   "evolved_card": "GoblinGiant_EV1",
+   "normal_plays_before_evolution": 1
+  },
+  {
+   "base_card": "ElectroDragon",
+   "evolved_card": "ElectroDragon_EV1",
+   "normal_plays_before_evolution": 1
+  },
+  {
+   "base_card": "Firecracker",
+   "evolved_card": "Firecracker_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "ElectroGiant",
+   "evolved_card": "ElectroGiant_EV1",
+   "normal_plays_before_evolution": 1
+  },
+  {
+   "base_card": "GoblinBarrel",
+   "evolved_card": "GoblinBarrel_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "Zap",
+   "evolved_card": "Zap_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "Snowball",
+   "evolved_card": "Snowball_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "Cannon",
+   "evolved_card": "Cannon_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "Mortar",
+   "evolved_card": "Mortar_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "Tesla",
+   "evolved_card": "Tesla_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "FirespiritHut",
+   "evolved_card": "FirespiritHut_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "GoblinCage",
+   "evolved_card": "GoblinCage_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "GoblinDrill",
+   "evolved_card": "GoblinDrill_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "Mirror",
+   "evolved_card": "Mirror_EV1",
+   "normal_plays_before_evolution": 2
+  },
+  {
+   "base_card": "Giant",
+   "evolved_card": "Giant_EV1",
+   "normal_plays_before_evolution": 1
+  }
+ ],
+ "training_ready": false
+}

@@ -906,6 +906,81 @@ def _elixir_bar_ms(elapsed_ms: int) -> int:
 _PLACEMENT_MASK_CACHE: dict[tuple, Any] = {}
 
 
+_SEMANTIC_FALLBACKS: dict[int, int] = {
+    26000103: 26000046,  # Boss Bandit -> Bandit
+    26000108: 26000069,  # Barbarian King -> Skeleton King
+}
+
+
+def _remap_unknown_card(cid: int, bundle: Any, unknown_map: dict[int, int], used_ids: set[int]) -> int:
+    """Consistently map any unknown/new card_id to an unused known card_id in bundle.card_specs."""
+    if cid <= 0 or cid in bundle.card_specs:
+        return cid
+    if cid in unknown_map:
+        return unknown_map[cid]
+    pref = _SEMANTIC_FALLBACKS.get(cid)
+    if pref is not None and pref in bundle.card_specs and pref not in used_ids:
+        unknown_map[cid] = pref
+        used_ids.add(pref)
+        return pref
+    if 28000000 <= cid < 29000000:
+        lo, hi = 28000000, 29000000
+    elif 27000000 <= cid < 28000000:
+        lo, hi = 27000000, 28000000
+    else:
+        lo, hi = 26000000, 27000000
+    rep = next((k for k in bundle.card_specs if lo <= k < hi and k not in used_ids), None)
+    if rep is None:
+        rep = next((k for k in bundle.card_specs if k not in used_ids), 26000000)
+    unknown_map[cid] = rep
+    used_ids.add(rep)
+    return rep
+
+
+def _sanitize_raw_cards(raw: Any, bundle: Any, unknown_map: dict[int, int]) -> None:
+    """Remap unknown cardIds (26xxxxxx-28xxxxxx) anywhere in raw/rich_snapshot consistently in place."""
+    if not isinstance(raw, (dict, list)):
+        return
+    used: set[int] = set()
+    if isinstance(raw, dict):
+        for pl in raw.get("players") or ():
+            if not isinstance(pl, dict):
+                continue
+            for lst_key in ("deck", "hand", "cycle"):
+                for entry in pl.get(lst_key) or ():
+                    if isinstance(entry, dict):
+                        c = int(entry.get("cardId") or 0)
+                        if c in bundle.card_specs:
+                            used.add(c)
+            nxt = pl.get("next") or {}
+            if isinstance(nxt, dict):
+                c = int(nxt.get("cardId") or 0)
+                if c in bundle.card_specs:
+                    used.add(c)
+
+    _CARD_KEYS = ("cardId", "card_id", "sourceCardId", "source_card_id")
+
+    def _walk(node: Any) -> None:
+        if isinstance(node, dict):
+            for k in _CARD_KEYS:
+                if k in node and node[k] is not None:
+                    try:
+                        c = int(node[k])
+                    except Exception:
+                        c = 0
+                    if 26000000 <= c < 29000000 and c not in bundle.card_specs:
+                        node[k] = _remap_unknown_card(c, bundle, unknown_map, used)
+            for v in node.values():
+                if isinstance(v, (dict, list)):
+                    _walk(v)
+        elif isinstance(node, list):
+            for item in node:
+                if isinstance(item, (dict, list)):
+                    _walk(item)
+
+    _walk(raw)
+
+
 def build_observation(
     raw: dict,
     owner: int,
@@ -1599,6 +1674,9 @@ def run_single_match(
     print("en attente d'un combat...", flush=True)
     raw = wait_for_battle(probe, gate)
 
+    unknown_card_map: dict[int, int] = {}
+    _sanitize_raw_cards(raw, bundle, unknown_card_map)
+
     owner = int(raw["players"][0]["owner"])
     opponent_tracker = OpponentDeckTracker(1 - owner)
     opponent_tracker.update(raw)
@@ -1612,7 +1690,19 @@ def run_single_match(
         if len(cards) == 8:
             seat = int(player["owner"])
             decks[seat] = cards
-            deck_forms[seat] = tuple(_hand_form_code(c) for c in deck_list)
+            safe_forms = []
+            for c in deck_list:
+                fc = _hand_form_code(c)
+                spec = bundle.card_specs.get(int(c["cardId"]))
+                if spec is not None:
+                    if fc == 2 and len(spec.ability_ids) != 1:
+                        fc = 0
+                    elif fc == 1 and spec.evolution is None:
+                        fc = 0
+                else:
+                    fc = 0
+                safe_forms.append(fc)
+            deck_forms[seat] = tuple(safe_forms)
     decks[1 - owner] = opponent_tracker.deck
 
     episode = EpisodeConfigV1(
@@ -1620,21 +1710,29 @@ def run_single_match(
         decision_hz=20.0 / DECISION_TICKS, event_driven_decisions=False,
         tags={"deck0_form_availability": deck_forms[0], "deck1_form_availability": deck_forms[1]},
     )
-    tensorizer = build_episode_tensorizer_v4(episode, actor_owner=owner)
-    tensorizer.reject_unknown_public_semantics = not args.allow_unknown_semantics
     use_hybrid = bool(getattr(args, "hybrid", False))
     use_stochastic = bool(getattr(args, "stochastic", False))
     use_sample = use_hybrid or use_stochastic
-    if use_hybrid:
-        loaded.model.set_ppo_gate_temperature(float(getattr(args, "gate_temp", 0.8)))
-        loaded.model.set_ppo_action_temperature(float(getattr(args, "action_temp", 0.2)))
-        loaded.model.set_ppo_rollout_sampling(True)
-    elif use_stochastic:
-        loaded.model.set_ppo_gate_temperature(1.0)
-        loaded.model.set_ppo_action_temperature(1.0)
-        loaded.model.set_ppo_rollout_sampling(True)
-    session = PolicySessionV4(loaded.model, tensorizer, device=args.device,
-                              sample=use_sample)
+    if getattr(loaded, "is_buttercup", False):
+        from buttercup_adapter import ButtercupSession
+        session = ButtercupSession(loaded, owner=owner, sample=use_sample)
+    elif getattr(loaded, "is_cr_rl", False):
+        from cr_rl_adapter import CrRlSession
+        temp = float(getattr(args, "action_temp", 0.2)) if use_hybrid else 1.0
+        session = CrRlSession(loaded, owner=owner, sample=use_sample, temperature=temp)
+    else:
+        tensorizer = build_episode_tensorizer_v4(episode, actor_owner=owner)
+        tensorizer.reject_unknown_public_semantics = False
+        if use_hybrid:
+            loaded.model.set_ppo_gate_temperature(float(getattr(args, "gate_temp", 0.8)))
+            loaded.model.set_ppo_action_temperature(float(getattr(args, "action_temp", 0.2)))
+            loaded.model.set_ppo_rollout_sampling(True)
+        elif use_stochastic:
+            loaded.model.set_ppo_gate_temperature(1.0)
+            loaded.model.set_ppo_action_temperature(1.0)
+            loaded.model.set_ppo_rollout_sampling(True)
+        session = PolicySessionV4(loaded.model, tensorizer, device=args.device,
+                                  sample=use_sample)
 
     pending_tracker = PendingActionTracker(block_duration_s=1.0)
     event_tracker = EventTracker()
@@ -1663,6 +1761,9 @@ def run_single_match(
                 rich_frames += 1
         else:
             payload, snap = probe.observe(), None
+        _sanitize_raw_cards(payload, bundle, unknown_card_map)
+        if snap is not None:
+            _sanitize_raw_cards(snap, bundle, unknown_card_map)
         return payload, build_observation(
             payload, owner, bundle, args.ruleset_id,
             pending_tracker=pending_tracker,
@@ -1689,6 +1790,7 @@ def run_single_match(
     }, indent=2), "utf-8")
     mode_tag = "observe seul" if args.observe_only else ("tap asynchrone" if not getattr(args, "sync_confirm", False) else "sync confirm")
     print(f"IA = camp {owner} ({mode_tag}, rich={'ON' if rich_frames else 'OFF'})", flush=True)
+    print(f"DECK_ACTIVE = {json.dumps(list(decks[owner]))}", flush=True)
 
     decisions = plays = confirmed_plays = failed_plays = 0
     elixir_sum = 0.0
@@ -1746,7 +1848,13 @@ def run_single_match(
                 and full_elixir_since is not None
                 and (now_mono - full_elixir_since) >= 1.0
             )
-            decision = session.decide(first, force_act=force_act)
+            try:
+                decision = session.decide(first, force_act=force_act)
+            except Exception as decide_err:
+                print(f"[WARN] tick {first.tick}: unknown card/entity ignored ({decide_err})", flush=True)
+                last_decided_tick = first.tick
+                time.sleep(target_step_s)
+                continue
             last_decided_tick = first.tick
             if force_act:
                 record["force_act"] = True
@@ -1823,6 +1931,9 @@ def run_single_match(
     won = (last_winner == owner) if last_winner is not None else None
     result = {
         "terminated": ended, "won": won, "winner": last_winner, "owner": owner,
+        "checkpoint": Path(args.checkpoint).name,
+        "checkpoint_sha256": loaded.checkpoint_sha256,
+        "deck": list(decks[owner]),
         "decisions": decisions, "plays": plays,
         "confirmed_plays": confirmed_plays, "failed_plays": failed_plays,
         "avg_elixir": round(elixir_sum / max(1, decisions), 2),
@@ -1849,7 +1960,14 @@ def run(args: argparse.Namespace) -> dict:
     identity = gate.verify_start()
     print(f"sonde attestee : {identity['attestation'].get('libg_build_id')} (device={args.device})", flush=True)
 
-    loaded = load_policy_v4(args.checkpoint, device=args.device)
+    from buttercup_adapter import is_buttercup_checkpoint, load_buttercup_checkpoint
+    from cr_rl_adapter import is_cr_rl_checkpoint, load_cr_rl_checkpoint
+    if is_buttercup_checkpoint(args.checkpoint):
+        loaded = load_buttercup_checkpoint(args.checkpoint, device=args.device)
+    elif is_cr_rl_checkpoint(args.checkpoint):
+        loaded = load_cr_rl_checkpoint(args.checkpoint, device=args.device)
+    else:
+        loaded = load_policy_v4(args.checkpoint, device=args.device)
     bundle = production_semantic_bundle()
     resolution = args.resolution or (None if args.observe_only else detect_resolution(args.adb, args.serial))
     geometry = Geometry.from_profile(args.geometry_profile, resolution, mirror_x=args.mirror_x)
