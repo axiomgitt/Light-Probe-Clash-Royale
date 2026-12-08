@@ -20,7 +20,7 @@ Open-source Windows package featuring a **Clash Royale AI with free weights for 
 
 
 <p align="center">
-  <img width="48%" alt="Light AI Interface 1" src="https://github.com/user-attachments/assets/e11b36b6-d1c9-4fc7-8855-13d707d3a20f" />
+  <img width="48%" alt="Light AI Interface 1" src="https://github.com/user-attachments/assets/05ae975c-d158-41c2-989f-a69e797b4abe" />
   <img width="48%" alt="Light AI Interface 2" src="https://github.com/user-attachments/assets/cbbf7e37-09f4-4be9-bfa7-e3919a391da2" />
 </p>
 
