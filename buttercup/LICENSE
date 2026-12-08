@@ -1,0 +1,60 @@
+Buttercup Attribution License
+
+Copyright (c) 2026 B)
+
+This license covers the Buttercup model weights (buttercup-e8.pt) and the
+code in this folder (together, "the Software").
+
+1. Permission
+
+   Anyone who obtains a copy of the Software may use, copy, modify, merge,
+   rename, retrain, fine-tune, publish and distribute it, and may use it in
+   other projects, free of charge, as long as they follow the conditions
+   below.
+
+2. Credit (required)
+
+   Any project, program, bot, service, publication or model that uses the
+   Software, or any model derived from it (fine-tuned, retrained from these
+   weights, distilled, or otherwise based on them), must credit it as:
+
+       Buttercup by B)
+
+   This credit must appear somewhere reasonably visible to the people who use
+   or see the project. For example:
+     - a credits screen, an about page or a help menu;
+     - the README or project description on the page where it is published;
+     - the description or credits of a video, stream or post that shows it.
+
+   Mentioning it only inside source code, comments or file names does not
+   count.
+
+   You may rename the model, files, classes and anything else internally
+   however you like. The visible credit must still say "Buttercup" and "B)".
+
+3. No false endorsement
+
+   The credit must not suggest that B) made, supports or endorses your project
+   or any changes you made, unless B) has agreed to it.
+
+4. Keep this license
+
+   Copies or substantial parts of the Software that you distribute, whether
+   changed or not, must include this license.
+
+5. Game data
+
+   The files in generated/ hold facts about the game (card costs, unit
+   properties and similar). B) does not own that game data, and this license
+   gives no rights to it beyond what you already have.
+
+6. No warranty
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHOR OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+   FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+   DEALINGS IN THE SOFTWARE. Users are responsible for following the terms of
+   any game or service they use the Software with.

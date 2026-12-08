@@ -1,0 +1,1017 @@
+{
+ "schema": "level_anchors_v1",
+ "growth_per_level": 1.1,
+ "source": "v3 training boards",
+ "anchors": {
+  "AngryBarbarian": {
+   "max_hp": 1341,
+   "level": 11,
+   "observations": 13858
+  },
+  "AngryBarbarian_EV1": {
+   "max_hp": 1341,
+   "level": 11,
+   "observations": 4780
+  },
+  "AngryBarbarian_EV1_2": {
+   "max_hp": 1341,
+   "level": 11,
+   "observations": 5098
+  },
+  "Archer": {
+   "max_hp": 304,
+   "level": 11,
+   "observations": 9518
+  },
+  "ArcherQueen": {
+   "max_hp": 1000,
+   "level": 11,
+   "observations": 3193
+  },
+  "Archer_EV1": {
+   "max_hp": 304,
+   "level": 11,
+   "observations": 3765
+  },
+  "Assassin": {
+   "max_hp": 906,
+   "level": 11,
+   "observations": 3132
+  },
+  "AxeMan": {
+   "max_hp": 1280,
+   "level": 11,
+   "observations": 1697
+  },
+  "AxeMan_EV1": {
+   "max_hp": 1280,
+   "level": 11,
+   "observations": 1137
+  },
+  "BabyDragon": {
+   "max_hp": 1152,
+   "level": 11,
+   "observations": 8935
+  },
+  "BabyDragon_EV1": {
+   "max_hp": 1152,
+   "level": 11,
+   "observations": 2693
+  },
+  "Balloon": {
+   "max_hp": 1676,
+   "level": 11,
+   "observations": 568
+  },
+  "BalloonHero": {
+   "max_hp": 1676,
+   "level": 11,
+   "observations": 2937
+  },
+  "BarbLogBarbarianHero": {
+   "max_hp": 716,
+   "level": 11,
+   "observations": 3065
+  },
+  "Barbarian": {
+   "max_hp": 716,
+   "level": 11,
+   "observations": 14038
+  },
+  "BarbarianHut": {
+   "max_hp": 1164,
+   "level": 11,
+   "observations": 258
+  },
+  "Barbarian_EV1": {
+   "max_hp": 716,
+   "level": 11,
+   "observations": 994
+  },
+  "BarrelGoblin": {
+   "max_hp": 202,
+   "level": 11,
+   "observations": 3135
+  },
+  "Bat": {
+   "max_hp": 81,
+   "level": 11,
+   "observations": 21391
+  },
+  "Bat_EV1": {
+   "max_hp": 122,
+   "level": 11,
+   "observations": 2252
+  },
+  "BattleHealer": {
+   "max_hp": 1920,
+   "level": 11,
+   "observations": 137
+  },
+  "BattleRam": {
+   "max_hp": 967,
+   "level": 11,
+   "observations": 2407
+  },
+  "BattleRam_EV1": {
+   "max_hp": 967,
+   "level": 11,
+   "observations": 1016
+  },
+  "Berserker": {
+   "max_hp": 896,
+   "level": 11,
+   "observations": 52
+  },
+  "BerserkerHero": {
+   "max_hp": 896,
+   "level": 11,
+   "observations": 17872
+  },
+  "BlowdartGoblin": {
+   "max_hp": 261,
+   "level": 11,
+   "observations": 6205
+  },
+  "BlowdartGoblin_EV1": {
+   "max_hp": 261,
+   "level": 11,
+   "observations": 120
+  },
+  "BombTower": {
+   "max_hp": 1356,
+   "level": 11,
+   "observations": 3640
+  },
+  "Bomber": {
+   "max_hp": 304,
+   "level": 11,
+   "observations": 5596
+  },
+  "Bomber_EV1": {
+   "max_hp": 486,
+   "level": 16,
+   "observations": 965
+  },
+  "BossBandit": {
+   "max_hp": 2624,
+   "level": 11,
+   "observations": 460
+  },
+  "Bowler": {
+   "max_hp": 2081,
+   "level": 11,
+   "observations": 6307
+  },
+  "BowlerHero": {
+   "max_hp": 2081,
+   "level": 11,
+   "observations": 3762
+  },
+  "BowlerHero_Siege": {
+   "max_hp": 2081,
+   "level": 11,
+   "observations": 359
+  },
+  "BrokenCannon": {
+   "max_hp": 1809,
+   "level": 11,
+   "observations": 1726
+  },
+  "BushGoblin": {
+   "max_hp": 337,
+   "level": 11,
+   "observations": 1861
+  },
+  "Cannon": {
+   "max_hp": 824,
+   "level": 11,
+   "observations": 8484
+  },
+  "Cannon_EV1": {
+   "max_hp": 824,
+   "level": 11,
+   "observations": 1666
+  },
+  "ChampionGuard": {
+   "max_hp": 2556,
+   "level": 16,
+   "observations": 604
+  },
+  "DarkPrince": {
+   "max_hp": 1200,
+   "level": 11,
+   "observations": 1785
+  },
+  "DarkPrinceHero": {
+   "max_hp": 1200,
+   "level": 11,
+   "observations": 1395
+  },
+  "DarkPrinceHero_Mount": {
+   "max_hp": 1356,
+   "level": 11,
+   "observations": 160
+  },
+  "DarkPrinceHero_Walking": {
+   "max_hp": 1200,
+   "level": 11,
+   "observations": 60
+  },
+  "DarkWitch": {
+   "max_hp": 906,
+   "level": 11,
+   "observations": 3251
+  },
+  "DartBarrell": {
+   "max_hp": 614,
+   "level": 11,
+   "observations": 1143
+  },
+  "DeliveryRecruit": {
+   "max_hp": 547,
+   "level": 11,
+   "observations": 1626
+  },
+  "ElectroDragon": {
+   "max_hp": 1049,
+   "level": 11,
+   "observations": 1031
+  },
+  "ElectroGiant": {
+   "max_hp": 3952,
+   "level": 11,
+   "observations": 1765
+  },
+  "ElectroSpirit": {
+   "max_hp": 215,
+   "level": 11,
+   "observations": 4100
+  },
+  "ElectroWizard": {
+   "max_hp": 714,
+   "level": 11,
+   "observations": 1633
+  },
+  "EliteArcher": {
+   "max_hp": 529,
+   "level": 11,
+   "observations": 1538
+  },
+  "EliteArcherHero": {
+   "max_hp": 529,
+   "level": 11,
+   "observations": 1618
+  },
+  "EliteArcherHero_Dummy": {
+   "max_hp": 271,
+   "level": 11,
+   "observations": 18
+  },
+  "ElixirCollector": {
+   "max_hp": 1070,
+   "level": 11,
+   "observations": 8244
+  },
+  "ElixirGolem1": {
+   "max_hp": 1569,
+   "level": 11,
+   "observations": 1084
+  },
+  "ElixirGolem2": {
+   "max_hp": 762,
+   "level": 11,
+   "observations": 726
+  },
+  "ElixirGolem4": {
+   "max_hp": 360,
+   "level": 11,
+   "observations": 947
+  },
+  "FireSpirits": {
+   "max_hp": 215,
+   "level": 11,
+   "observations": 7121
+  },
+  "Firecracker": {
+   "max_hp": 304,
+   "level": 11,
+   "observations": 2504
+  },
+  "Firecracker_EV1": {
+   "max_hp": 304,
+   "level": 11,
+   "observations": 710
+  },
+  "Fisherman": {
+   "max_hp": 870,
+   "level": 11,
+   "observations": 5325
+  },
+  "Furnace_EV1": {
+   "max_hp": 727,
+   "level": 11,
+   "observations": 1301
+  },
+  "Furnace_rework": {
+   "max_hp": 727,
+   "level": 11,
+   "observations": 8734
+  },
+  "Ghost": {
+   "max_hp": 1152,
+   "level": 11,
+   "observations": 8467
+  },
+  "Ghost_EV1": {
+   "max_hp": 1152,
+   "level": 11,
+   "observations": 2159
+  },
+  "Ghost_EV1_Summon_Left": {
+   "max_hp": 81,
+   "level": 11,
+   "observations": 922
+  },
+  "Ghost_EV1_Summon_Right": {
+   "max_hp": 81,
+   "level": 11,
+   "observations": 920
+  },
+  "Giant": {
+   "max_hp": 3968,
+   "level": 11,
+   "observations": 1835
+  },
+  "GiantBuffer": {
+   "max_hp": 2816,
+   "level": 11,
+   "observations": 2566
+  },
+  "GiantHero": {
+   "max_hp": 3968,
+   "level": 11,
+   "observations": 3324
+  },
+  "GiantSkeleton": {
+   "max_hp": 3361,
+   "level": 11,
+   "observations": 6077
+  },
+  "Goblin": {
+   "max_hp": 202,
+   "level": 11,
+   "observations": 3285
+  },
+  "GoblinBrawler": {
+   "max_hp": 1121,
+   "level": 11,
+   "observations": 2332
+  },
+  "GoblinCage": {
+   "max_hp": 780,
+   "level": 11,
+   "observations": 1971
+  },
+  "GoblinCage_EV1_GoblinBrawler": {
+   "max_hp": 1121,
+   "level": 11,
+   "observations": 585
+  },
+  "GoblinCage_EV1_TEMPNAME": {
+   "max_hp": 780,
+   "level": 11,
+   "observations": 576
+  },
+  "GoblinCurseGoblin": {
+   "max_hp": 202,
+   "level": 11,
+   "observations": 703
+  },
+  "GoblinDemolisher": {
+   "max_hp": 1300,
+   "level": 11,
+   "observations": 4935
+  },
+  "GoblinDemolisher_kamikaze_form": {
+   "max_hp": 1300,
+   "level": 11,
+   "observations": 747
+  },
+  "GoblinDrill": {
+   "max_hp": 1313,
+   "level": 11,
+   "observations": 1072
+  },
+  "GoblinDrillDig": {
+   "max_hp": 2560,
+   "level": 11,
+   "observations": 965
+  },
+  "GoblinDrill_EV1": {
+   "max_hp": 1313,
+   "level": 11,
+   "observations": 587
+  },
+  "GoblinDrill_EV1_Dig": {
+   "max_hp": 2560,
+   "level": 11,
+   "observations": 371
+  },
+  "GoblinDummy": {
+   "max_hp": 81,
+   "level": 11,
+   "observations": 496
+  },
+  "GoblinGiant": {
+   "max_hp": 3110,
+   "level": 11,
+   "observations": 1183
+  },
+  "GoblinGiant_EV1": {
+   "max_hp": 3110,
+   "level": 11,
+   "observations": 219
+  },
+  "GoblinHero": {
+   "max_hp": 202,
+   "level": 11,
+   "observations": 3269
+  },
+  "GoblinHero_Flag_Building": {
+   "max_hp": 2560,
+   "level": 11,
+   "observations": 975
+  },
+  "GoblinHut_Rework": {
+   "max_hp": 1180,
+   "level": 11,
+   "observations": 4887
+  },
+  "GoblinMachine": {
+   "max_hp": 2265,
+   "level": 11,
+   "observations": 247
+  },
+  "Goblin_Stab": {
+   "max_hp": 202,
+   "level": 11,
+   "observations": 12078
+  },
+  "Goblin_dummy": {
+   "max_hp": 202,
+   "level": 11,
+   "observations": 128
+  },
+  "GoldenKnight": {
+   "max_hp": 1799,
+   "level": 11,
+   "observations": 5778
+  },
+  "Golem": {
+   "max_hp": 5120,
+   "level": 11,
+   "observations": 5821
+  },
+  "Golemite": {
+   "max_hp": 1039,
+   "level": 11,
+   "observations": 2607
+  },
+  "Graveyard_rework_Skeleton": {
+   "max_hp": 81,
+   "level": 11,
+   "observations": 6950
+  },
+  "HealSpirit": {
+   "max_hp": 215,
+   "level": 11,
+   "observations": 1186
+  },
+  "HogRider": {
+   "max_hp": 1697,
+   "level": 11,
+   "observations": 5093
+  },
+  "Hunter": {
+   "max_hp": 885,
+   "level": 11,
+   "observations": 1380
+  },
+  "Hunter_EV1": {
+   "max_hp": 885,
+   "level": 11,
+   "observations": 154
+  },
+  "IceGolemite": {
+   "max_hp": 1228,
+   "level": 11,
+   "observations": 3024
+  },
+  "IceGolemiteHero": {
+   "max_hp": 1228,
+   "level": 11,
+   "observations": 1665
+  },
+  "IceSpirits": {
+   "max_hp": 215,
+   "level": 11,
+   "observations": 2833
+  },
+  "IceSpirits_EV1": {
+   "max_hp": 215,
+   "level": 11,
+   "observations": 10
+  },
+  "IceWizard": {
+   "max_hp": 688,
+   "level": 11,
+   "observations": 6120
+  },
+  "InfernoDragon": {
+   "max_hp": 1295,
+   "level": 11,
+   "observations": 5468
+  },
+  "InfernoDragon_EV1": {
+   "max_hp": 1295,
+   "level": 11,
+   "observations": 1923
+  },
+  "InfernoTower": {
+   "max_hp": 1748,
+   "level": 11,
+   "observations": 1432
+  },
+  "KingTower": {
+   "max_hp": 4824,
+   "level": 11,
+   "observations": 300844
+  },
+  "Knight": {
+   "max_hp": 1766,
+   "level": 11,
+   "observations": 4320
+  },
+  "KnightHero": {
+   "max_hp": 1766,
+   "level": 11,
+   "observations": 3757
+  },
+  "Knight_EV1": {
+   "max_hp": 1766,
+   "level": 11,
+   "observations": 1345
+  },
+  "LavaHound": {
+   "max_hp": 3581,
+   "level": 11,
+   "observations": 3514
+  },
+  "LavaPups": {
+   "max_hp": 215,
+   "level": 11,
+   "observations": 1837
+  },
+  "LittlePrince": {
+   "max_hp": 698,
+   "level": 11,
+   "observations": 1186
+  },
+  "MegaKnight": {
+   "max_hp": 3993,
+   "level": 11,
+   "observations": 1873
+  },
+  "MegaKnight_EV1": {
+   "max_hp": 3993,
+   "level": 11,
+   "observations": 1045
+  },
+  "MegaMinion": {
+   "max_hp": 1337,
+   "level": 16,
+   "observations": 3676
+  },
+  "MegaMinionHero": {
+   "max_hp": 837,
+   "level": 11,
+   "observations": 2664
+  },
+  "MightyMiner": {
+   "max_hp": 2250,
+   "level": 11,
+   "observations": 3143
+  },
+  "Miner": {
+   "max_hp": 1210,
+   "level": 11,
+   "observations": 4901
+  },
+  "MiniPekka": {
+   "max_hp": 1390,
+   "level": 11,
+   "observations": 945
+  },
+  "MiniPekkaHero": {
+   "max_hp": 1390,
+   "level": 11,
+   "observations": 2190
+  },
+  "MiniZapMachine": {
+   "max_hp": 529,
+   "level": 11,
+   "observations": 29828
+  },
+  "Minion": {
+   "max_hp": 230,
+   "level": 11,
+   "observations": 16610
+  },
+  "MinionHorde_EV1": {
+   "max_hp": 230,
+   "level": 11,
+   "observations": 5657
+  },
+  "Monk": {
+   "max_hp": 2214,
+   "level": 11,
+   "observations": 4311
+  },
+  "Mortar": {
+   "max_hp": 1369,
+   "level": 11,
+   "observations": 6172
+  },
+  "Mortar_EV1": {
+   "max_hp": 1369,
+   "level": 11,
+   "observations": 2214
+  },
+  "MovingCannon": {
+   "max_hp": 1809,
+   "level": 11,
+   "observations": 6117
+  },
+  "Musketeer": {
+   "max_hp": 721,
+   "level": 11,
+   "observations": 3204
+  },
+  "MusketeerHero": {
+   "max_hp": 721,
+   "level": 11,
+   "observations": 2676
+  },
+  "MusketeerTurret": {
+   "max_hp": 1536,
+   "level": 11,
+   "observations": 91
+  },
+  "Musketeer_EV1": {
+   "max_hp": 721,
+   "level": 11,
+   "observations": 1400
+  },
+  "Pekka": {
+   "max_hp": 3760,
+   "level": 11,
+   "observations": 783
+  },
+  "Pekka_EV1": {
+   "max_hp": 3760,
+   "level": 11,
+   "observations": 267
+  },
+  "Phoenix": {
+   "max_hp": 1052,
+   "level": 11,
+   "observations": 2794
+  },
+  "PhoenixEgg": {
+   "max_hp": 317,
+   "level": 11,
+   "observations": 498
+  },
+  "PhoenixNoRespawn": {
+   "max_hp": 1052,
+   "level": 11,
+   "observations": 230
+  },
+  "Prince": {
+   "max_hp": 1920,
+   "level": 11,
+   "observations": 1769
+  },
+  "Princess": {
+   "max_hp": 261,
+   "level": 11,
+   "observations": 6226
+  },
+  "PrincessTower": {
+   "max_hp": 3052,
+   "level": 11,
+   "observations": 594315
+  },
+  "Princess_EV1": {
+   "max_hp": 261,
+   "level": 11,
+   "observations": 1291
+  },
+  "RageBarbarian": {
+   "max_hp": 1282,
+   "level": 11,
+   "observations": 2002
+  },
+  "RageBarbarianEvoGhost": {
+   "max_hp": 2,
+   "level": 11,
+   "observations": 109
+  },
+  "RageBarbarian_EV1": {
+   "max_hp": 1282,
+   "level": 11,
+   "observations": 216
+  },
+  "Ram": {
+   "max_hp": 1766,
+   "level": 11,
+   "observations": 351
+  },
+  "RamRider": {
+   "max_hp": 593,
+   "level": 11,
+   "observations": 351
+  },
+  "RascalBoy": {
+   "max_hp": 1832,
+   "level": 11,
+   "observations": 4617
+  },
+  "RascalGirl": {
+   "max_hp": 261,
+   "level": 11,
+   "observations": 8355
+  },
+  "Recruit": {
+   "max_hp": 547,
+   "level": 11,
+   "observations": 6373
+  },
+  "Recruit_EV1": {
+   "max_hp": 547,
+   "level": 11,
+   "observations": 2498
+  },
+  "Ronin": {
+   "max_hp": 1779,
+   "level": 11,
+   "observations": 922
+  },
+  "RoyalGiant": {
+   "max_hp": 3164,
+   "level": 11,
+   "observations": 2122
+  },
+  "RoyalGiant_EV1": {
+   "max_hp": 3164,
+   "level": 11,
+   "observations": 1671
+  },
+  "RoyalHog": {
+   "max_hp": 837,
+   "level": 11,
+   "observations": 17150
+  },
+  "RoyalHog_EV1": {
+   "max_hp": 837,
+   "level": 11,
+   "observations": 2952
+  },
+  "RoyalHog_EV1_Grounded": {
+   "max_hp": 837,
+   "level": 11,
+   "observations": 2937
+  },
+  "Skeleton": {
+   "max_hp": 81,
+   "level": 11,
+   "observations": 110627
+  },
+  "SkeletonArmy_EV1_General": {
+   "max_hp": 81,
+   "level": 11,
+   "observations": 1372
+  },
+  "SkeletonArmy_EV1_Soldier": {
+   "max_hp": 81,
+   "level": 11,
+   "observations": 8155
+  },
+  "SkeletonArmy_EV1_Spectral": {
+   "max_hp": 2,
+   "level": 11,
+   "observations": 13405
+  },
+  "SkeletonBalloon": {
+   "max_hp": 532,
+   "level": 11,
+   "observations": 2310
+  },
+  "SkeletonBalloon_EV1": {
+   "max_hp": 665,
+   "level": 11,
+   "observations": 846
+  },
+  "SkeletonDragon": {
+   "max_hp": 560,
+   "level": 11,
+   "observations": 8851
+  },
+  "SkeletonKing": {
+   "max_hp": 2298,
+   "level": 11,
+   "observations": 2791
+  },
+  "SkeletonKingSkeleton": {
+   "max_hp": 1,
+   "level": 11,
+   "observations": 2564
+  },
+  "SkeletonTrooper": {
+   "max_hp": 473,
+   "level": 11,
+   "observations": 272
+  },
+  "SkeletonWarrior": {
+   "max_hp": 81,
+   "level": 11,
+   "observations": 7302
+  },
+  "Skeleton_EV1": {
+   "max_hp": 81,
+   "level": 11,
+   "observations": 2079
+  },
+  "SpearGoblin": {
+   "max_hp": 133,
+   "level": 11,
+   "observations": 10357
+  },
+  "SpearGoblinGiant": {
+   "max_hp": 133,
+   "level": 11,
+   "observations": 2804
+  },
+  "SpearGoblin_Dummy": {
+   "max_hp": 133,
+   "level": 11,
+   "observations": 6651
+  },
+  "SuspiciousBush": {
+   "max_hp": 81,
+   "level": 11,
+   "observations": 2090
+  },
+  "Tesla": {
+   "max_hp": 1182,
+   "level": 11,
+   "observations": 4596
+  },
+  "Tesla_EV1": {
+   "max_hp": 1182,
+   "level": 11,
+   "observations": 1074
+  },
+  "ThreeMusketeer_Rework_Character_1": {
+   "max_hp": 906,
+   "level": 11,
+   "observations": 1888
+  },
+  "ThreeMusketeer_Rework_Character_2": {
+   "max_hp": 906,
+   "level": 11,
+   "observations": 1767
+  },
+  "ThreeMusketeer_Rework_Character_3": {
+   "max_hp": 906,
+   "level": 11,
+   "observations": 1930
+  },
+  "Tombstone": {
+   "max_hp": 529,
+   "level": 11,
+   "observations": 2092
+  },
+  "TombstoneHero": {
+   "max_hp": 529,
+   "level": 11,
+   "observations": 4492
+  },
+  "TombstoneHero_Monster_Active": {
+   "max_hp": 4224,
+   "level": 11,
+   "observations": 263
+  },
+  "TombstoneHero_Monster_Passive": {
+   "max_hp": 529,
+   "level": 11,
+   "observations": 5285
+  },
+  "Valkyrie": {
+   "max_hp": 1907,
+   "level": 11,
+   "observations": 2282
+  },
+  "ValkyrieHero": {
+   "max_hp": 1907,
+   "level": 11,
+   "observations": 8716
+  },
+  "Valkyrie_EV1": {
+   "max_hp": 1907,
+   "level": 11,
+   "observations": 496
+  },
+  "VoodooHog": {
+   "max_hp": 629,
+   "level": 11,
+   "observations": 8912
+  },
+  "Wallbreaker": {
+   "max_hp": 330,
+   "level": 11,
+   "observations": 4584
+  },
+  "Wallbreaker_EV1": {
+   "max_hp": 330,
+   "level": 11,
+   "observations": 556
+  },
+  "Wallbreaker_mini": {
+   "max_hp": 163,
+   "level": 11,
+   "observations": 108
+  },
+  "Witch": {
+   "max_hp": 839,
+   "level": 11,
+   "observations": 4421
+  },
+  "WitchMother": {
+   "max_hp": 529,
+   "level": 11,
+   "observations": 10284
+  },
+  "Witch_EV1": {
+   "max_hp": 839,
+   "level": 11,
+   "observations": 2603
+  },
+  "Wizard": {
+   "max_hp": 755,
+   "level": 11,
+   "observations": 800
+  },
+  "WizardHero": {
+   "max_hp": 755,
+   "level": 11,
+   "observations": 4066
+  },
+  "WizardHero_air": {
+   "max_hp": 755,
+   "level": 11,
+   "observations": 278
+  },
+  "Wizard_EV1": {
+   "max_hp": 755,
+   "level": 11,
+   "observations": 437
+  },
+  "Xbow": {
+   "max_hp": 1600,
+   "level": 11,
+   "observations": 1201
+  },
+  "ZapMachine": {
+   "max_hp": 1451,
+   "level": 11,
+   "observations": 4707
+  },
+  "electro_dragon_ev1": {
+   "max_hp": 1049,
+   "level": 11,
+   "observations": 550
+  },
+  "goblinstein": {
+   "max_hp": 2240,
+   "level": 11,
+   "observations": 3991
+  },
+  "goblinstein_doctor": {
+   "max_hp": 721,
+   "level": 11,
+   "observations": 6019
+  }
+ }
+}
