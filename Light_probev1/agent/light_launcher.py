@@ -67,6 +67,9 @@ GAME_CR = "Clash Royale"
 GAME_NULLS = "Null's Royale"
 NULLS_PACKAGE = "nullsroyale.rel.free"
 NULLS_PROBE_PATH = SONDE_DIR / "probe" / "out" / "libcrprobe.so"
+# Lecteur externe Null's (lecture seule de /proc/<pid>/mem, sans Frida ni injection) : prefere a libcrprobe.
+NULLS_READER_PATH = SONDE_DIR / "probe" / "out" / "nulls_reader"
+NULLS_READER_DEVICE_PORT = 26791
 NULLS_FRIDA_SERVER = SONDE_DIR / "outils" / "frida" / "frida-server"
 NULLS_FRIDA_PY = SONDE_DIR / "outils" / "frida_env" / "Scripts" / "python.exe"
 
@@ -379,6 +382,8 @@ def probe_attest_ok(
         ls = _probe_cmd_json(port, "live-status", timeout=timeout)
         if ls and ls.get("ok") and ls.get("mode") == "live-observer" and ls.get("readOnly") is True:
             return True, att["libg_build_id"][:12]
+        return False, "wrong-target"
+    if att.get("package_name") == NULLS_PACKAGE:
         return False, "wrong-target"
     if att.get("mode") == "out-of-process" and att.get("hook_install_ok", True):
         return True, att["libg_build_id"][:12]
@@ -1691,7 +1696,8 @@ class LightLauncherApp(tk.Tk):
         else:
             subprocess.run(
                 [str(ADB_EXE), "-s", serial, "shell",
-                 "su 0 sh -c 'killall -9 frida-server 2>/dev/null || true' || su -c 'killall -9 frida-server 2>/dev/null || true'"],
+                 "su 0 sh -c 'killall -9 frida-server nulls_reader 2>/dev/null || true' "
+                 "|| su -c 'killall -9 frida-server nulls_reader 2>/dev/null || true'"],
                 capture_output=True, timeout=5, creationflags=CREATE_NO_WINDOW,
             )
             nulls_up, _ = probe_attest_ok(port=port, timeout=0.8, target_game=GAME_NULLS)
@@ -2326,6 +2332,8 @@ class LightLauncherApp(tk.Tk):
             return False
 
         target = self._game_target_var.get()
+        if target == GAME_NULLS:
+            return self._ensure_nulls_probe_ready(serial, port)
         fwd_remote = 26789 if target == GAME_NULLS else port
         subprocess.run(
             [str(ADB_EXE), "-s", serial, "forward", f"tcp:{port}", f"tcp:{fwd_remote}"],
@@ -2400,22 +2408,8 @@ class LightLauncherApp(tk.Tk):
         return False
 
     def _ensure_nulls_probe_ready(self, serial: str, port: int) -> bool:
-        """Prepare and Frida-inject libcrprobe.so into nullsroyale.rel.free on MuMu."""
+        """Null's Royale : lance le lecteur externe (lecture seule, sans injection) ; repli Frida pour les developpeurs."""
         probe_local = Path(self._nulls_probe_var.get().strip() or str(NULLS_PROBE_PATH))
-        frida_py = _frida_python()
-        for req_name, req_path in (
-            ("libcrprobe.so", probe_local),
-            ("frida-server", NULLS_FRIDA_SERVER),
-            ("nulls_inject.js", NULLS_INJECT_JS),
-        ):
-            if not req_path.is_file():
-                hint = " - run install.bat again" if req_name == "frida-server" else ""
-                self._log(f"Missing Null's Royale file ({req_name}): {req_path}{hint}", "err")
-                return False
-        if frida_py is None:
-            self._log("Frida is not installed in .venv - run install.bat again "
-                      "(it installs frida and frida-tools).", "err")
-            return False
 
         def _adb(*args: str, timeout: float = 30.0) -> subprocess.CompletedProcess:
             return subprocess.run(
@@ -2436,6 +2430,35 @@ class LightLauncherApp(tk.Tk):
 
         # Ensure cr_reader or offline Clash Royale is not occupying port 26789
         self._cleanup_other_probe(GAME_NULLS, serial, port)
+
+        # 1) Lecteur externe (sans Frida) : lit la memoire du jeu depuis l'exterieur, en lecture seule.
+        self._nulls_backend = ""
+        if NULLS_READER_PATH.is_file():
+            if self._start_nulls_reader(serial, port, _adb, _su):
+                self._nulls_backend = "reader"
+                return True
+        # 2) Repli developpeur seulement : sonde injectee par Frida, si Frida est deja installe sur ce PC.
+        #    install.bat ne l'installe plus : le lecteur externe suffit.
+        frida_py = _frida_python()
+        if frida_py is None or not NULLS_FRIDA_SERVER.is_file():
+            pid_now = (_adb("shell", "pidof", NULLS_PACKAGE, timeout=5).stdout or "").strip()
+            self._log("Null's reader did not answer. Check that Null's Royale is open on MuMu "
+                      f"({'running' if pid_now else 'not running'}), that MuMu has root enabled, "
+                      "and that the game version is 16.635.", "err")
+            return False
+        self._log("Null's reader did not answer: falling back to the Frida probe (developer setup).", "warn")
+        if not self._prepare_on_start_var.get():
+            self._log("Probe offline and 'Prepare probe on start' is disabled.", "err")
+            return False
+        self._nulls_backend = "frida"
+        for req_name, req_path in (
+            ("libcrprobe.so", probe_local),
+            ("frida-server", NULLS_FRIDA_SERVER),
+            ("nulls_inject.js", NULLS_INJECT_JS),
+        ):
+            if not req_path.is_file():
+                self._log(f"Missing Null's Royale file ({req_name}): {req_path}", "err")
+                return False
         _adb("forward", f"tcp:{port}", "tcp:26789", timeout=5)
         ok, info = probe_attest_ok(port=port, timeout=1.5, target_game=GAME_NULLS)
         if ok:
@@ -2503,6 +2526,45 @@ class LightLauncherApp(tk.Tk):
         self._log("Null's Royale injected, but probe did not answer on port " + str(port), "err")
         return False
 
+    def _start_nulls_reader(self, serial: str, port: int, _adb, _su) -> bool:
+        """Lance probe/out/nulls_reader sur MuMu (root, lecture seule) et le relie au port local."""
+        dev_port = NULLS_READER_DEVICE_PORT
+        _adb("forward", f"tcp:{port}", f"tcp:{dev_port}", timeout=5)
+        ok, info = probe_attest_ok(port=port, timeout=1.5, target_game=GAME_NULLS)
+        att = (_probe_cmd_json(port, "attest", timeout=1.5) or {}).get("attestation") or {}
+        pid_txt = (_adb("shell", "pidof", NULLS_PACKAGE, timeout=5).stdout or "").strip()
+        local_sha = hashlib.sha256(NULLS_READER_PATH.read_bytes()).hexdigest()
+        # Deja lance, attache au processus actuel du jeu ET a jour (sinon : on redemarre le lecteur)
+        if (ok and att.get("reader") == "nulls_reader" and pid_txt and str(att.get("pid")) == pid_txt.split()[0]
+                and att.get("probe_sha256") == local_sha):
+            self._log(f"Null's reader attested read-only · port {port} ({info})", "ok")
+            return True
+        # Le jeu doit tourner : le lecteur s'attache a son processus au demarrage.
+        if not pid_txt:
+            self._log("Launching Null's Royale on MuMu (waiting 45s for the game to load)...", "info")
+            _adb("shell", "monkey", "-p", NULLS_PACKAGE, "-c", "android.intent.category.LAUNCHER", "1", timeout=10)
+            for _ in range(45):
+                time.sleep(1.0)
+            pid_txt = (_adb("shell", "pidof", NULLS_PACKAGE, timeout=5).stdout or "").strip()
+        if not pid_txt:
+            return False
+        remote = "/data/local/tmp/nulls_reader"
+        if (_su(f"sha256sum {remote} 2>/dev/null").split() or [""])[0] != local_sha:
+            self._log("Pushing nulls_reader to MuMu...", "info")
+            _adb("push", str(NULLS_READER_PATH), remote + ".tmp", timeout=30)
+            _su(f"mv -f {remote}.tmp {remote} && chmod 755 {remote}")
+        self._log("Starting the Null's reader (no Frida, read-only)...", "info")
+        _su(f"killall -9 nulls_reader 2>/dev/null; nohup {remote} --port {dev_port} --probe {remote} "
+            f">/data/local/tmp/nulls_reader.log 2>&1 </dev/null &")
+        _adb("forward", f"tcp:{port}", f"tcp:{dev_port}", timeout=5)
+        for _ in range(16):
+            time.sleep(0.5)
+            ok, info = probe_attest_ok(port=port, timeout=1.5, target_game=GAME_NULLS)
+            if ok:
+                self._log(f"Null's reader attested read-only · port {port} ({info})", "ok")
+                return True
+        return False
+
     def _prepare_probe_clicked(self) -> None:
         if self._busy_probe:
             return
@@ -2564,8 +2626,11 @@ class LightLauncherApp(tk.Tk):
                 "--loop-matches", str(matches_count),
             ]
             if self._game_target_var.get() == GAME_NULLS:
-                probe_nulls = self._nulls_probe_var.get().strip() or str(NULLS_PROBE_PATH)
-                cmd.extend(["--probe", probe_nulls, "--no-strict-gate"])
+                if getattr(self, "_nulls_backend", "") == "reader":
+                    cmd.extend(["--probe", str(NULLS_READER_PATH), "--no-strict-gate"])
+                else:
+                    probe_nulls = self._nulls_probe_var.get().strip() or str(NULLS_PROBE_PATH)
+                    cmd.extend(["--probe", probe_nulls, "--no-strict-gate"])
             mode_choice = self._mode_var.get()
             if mode_choice == "Hybrid":
                 cmd.append("--hybrid")

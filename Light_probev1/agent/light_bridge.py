@@ -20,6 +20,7 @@ Garde-fous :
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import hashlib
 import json
 import os
@@ -255,6 +256,7 @@ class Geometry:
     arena_left: int = 40
     arena_right: int = 860
     mirror_x: bool = False
+    bottom_margin: float = 35.0
     ui: dict[str, tuple[int, int]] = field(default_factory=lambda: {
         "play_again": (310, 1652),
         "result_ok": (590, 1652),
@@ -322,7 +324,7 @@ class Geometry:
         x = self.arena_left + (col + 0.5) * (self.arena_right - self.arena_left) / 18.0
         y = self.arena_top + (row + 0.5) * (self.arena_bottom - self.arena_top) / 32.0
         # Evite de cliquer dans la bordure basse non jouable sur la derniere ligne (ex. derriere le Roi).
-        y = min(y, self.arena_bottom - 35.0)
+        y = min(y, self.arena_bottom - float(self.bottom_margin))
         if self.mirror_x:
             x = self.width - x
         return (int(round(x)), int(round(y)))
@@ -496,6 +498,20 @@ class PendingActionTracker:
         self.confirmed_count: int = 0
         self.expired_count: int = 0
         self.ability_blocked: dict[int, float] = {}
+        # Echecs repetes sur une meme zone : blocage de plus en plus long (3 s, 6 s, 12 s... max 30 s),
+        # sinon le modele retape sans fin une case injouable (ex. derriere le Roi sur Null's Royale).
+        self.cell_failures: dict[tuple[int, int], int] = {}
+
+    def _block_failed_cell(self, col: int, row: int, t: float) -> None:
+        n = self.cell_failures.get((col, row), 0) + 1
+        for dc in (-1, 0, 1):
+            key = (col + dc, row)
+            self.cell_failures[key] = max(self.cell_failures.get(key, 0), n if dc == 0 else n - 1)
+        dur = min(30.0, max(3.0, self.block_duration_s) * (2 ** (n - 1)))
+        for dc in (-1, 0, 1):
+            if 0 <= col + dc < 18:
+                key = (col + dc, row)
+                self.blocked_cells[key] = max(self.blocked_cells.get(key, 0.0), t + (dur if dc == 0 else dur / 2))
 
     def block_ability(self, source_entity: int, *, seconds: float = 1.5, now: float | None = None) -> None:
         """Le bouton de capacite vient d'etre touche : on ne le re-propose pas tant qu'il se resout."""
@@ -593,12 +609,13 @@ class PendingActionTracker:
             if self.is_confirmed(entry, raw):
                 confirmed.append(entry)
                 self.confirmed_count += 1
+                self.cell_failures.pop((entry.col, entry.row), None)
             elif (t - entry.created_monotonic) < entry.timeout_s:
                 still_pending.append(entry)
             else:
                 self.expired_count += 1
                 # Bloque temporairement la case en echec pour eviter de boucler sur une case non cliquable.
-                self.blocked_cells[(entry.col, entry.row)] = t + max(3.0, self.block_duration_s)
+                self._block_failed_cell(entry.col, entry.row, t)
         self.pending = still_pending
         return confirmed
 
@@ -882,6 +899,75 @@ KIND_TO_ENTITY = {
     "effect": "effect",
     "object": "unknown",
 }
+
+
+class _Tee:
+    """Copie tout ce que le pont affiche dans <dossier de la serie>/bridge.log (pour le diagnostic)."""
+
+    def __init__(self, stream, fp) -> None:
+        self.stream, self.fp = stream, fp
+
+    def write(self, data):
+        try:
+            self.fp.write(data)
+        except Exception:
+            pass
+        return self.stream.write(data)
+
+    def flush(self):
+        try:
+            self.fp.flush()
+        except Exception:
+            pass
+        self.stream.flush()
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+
+def _tee_stdout(path: Path) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fp = path.open("a", encoding="utf-8", buffering=1)
+        import sys as _sys
+        if not isinstance(_sys.stdout, _Tee):
+            _sys.stdout = _Tee(_sys.stdout, fp)
+    except Exception:
+        pass
+
+
+def _is_nulls_probe(args) -> bool:
+    """Null's Royale : sonde injectee (libcrprobe.so) ou lecteur externe (nulls_reader)."""
+    p = str(getattr(args, "probe", "") or "")
+    return "libcrprobe" in p or "nulls_reader" in p
+
+
+def _infer_kind(item: dict) -> str:
+    """Meme classement que cr_reader.c (kind_of) pour une sonde qui n'envoie pas `kind` (Null's Royale).
+    Sans lui, toutes les troupes etaient vues comme "unknown" par l'IA (aucune menace, jeu passif)."""
+    card_id = int(item.get("cardId", -1) or -1)
+    x, y = int(item.get("x", 0) or 0), int(item.get("y", 0) or 0)
+    has_hp = item.get("maxHp") is not None and item.get("hp") is not None
+    native_id = int(item.get("nativeObjectId", 0) or 0)
+    if 27000000 <= card_id < 28000000:
+        return "building"
+    if 28000000 <= card_id < 29000000 or 200000000 <= card_id < 210000000:
+        return "spell"
+    if 26000000 <= card_id < 27000000:
+        return "troop"
+    if has_hp:
+        if card_id == -1 and x == 9000 and y in (3000, 29000):
+            return "tower-king"
+        if card_id == -1 and x in (3500, 14500) and y in (6500, 25500):
+            return "tower-princess"
+        return "troop"
+    return "projectile" if 4000000 <= native_id < 5000000 else "effect"
+
+
+def _fill_missing_kinds(raw: dict | None) -> None:
+    for item in (raw or {}).get("objects") or ():
+        if isinstance(item, dict) and not item.get("kind"):
+            item["kind"] = _infer_kind(item)
 
 
 def _tower_kind(item: dict) -> str | None:
@@ -1259,9 +1345,9 @@ def build_observation(
             entity_kind=entity_kind,
             position=(x, y),
             velocity=vel,
-            hitpoints=(float(item["hp"]) if item.get("hp") is not None else None),
-            max_hitpoints=(float(item["maxHp"]) if item.get("maxHp") else None),
-            shield=(float(item["shield"]) if item.get("shield") is not None else None),
+            hitpoints=(max(0.0, float(item["hp"])) if item.get("hp") is not None else None),
+            max_hitpoints=(float(item["maxHp"]) if item.get("maxHp") and item["maxHp"] > 0 else None),
+            shield=(max(0.0, float(item["shield"])) if item.get("shield") is not None else None),
             age_ms=age_ms,
             native_data_global_id=data_gid,
             **e_runtime_kwargs,
@@ -1869,6 +1955,106 @@ OVERLAY_BOARD = HERE / "overlay_board.json"   # lu par board_overlay.py
 _AB_MEMO: dict = {"tick": -1, "slots": {}}
 
 
+# ---------------------------------------------------------------- camp de l'IA (Null's Royale)
+# Sur Clash Royale, la sonde place toujours le joueur local en premier. Sur Null's Royale, elle donne
+# les deux joueurs (0 puis 1) avec leurs deux mains : le premier n'est pas forcement nous. On retient
+# donc le compte du joueur local (appris automatiquement a la premiere pose) dans local_account.json.
+LOCAL_ACCOUNT_FILE = HERE / "local_account.json"
+SIDE_SWITCH = "SIDE_SWITCH"
+
+
+def _known_accounts() -> set[int]:
+    try:
+        return {int(a) for a in json.loads(LOCAL_ACCOUNT_FILE.read_text("utf-8")).get("account_ids", [])}
+    except Exception:
+        return set()
+
+
+def _remember_account(account_id: int) -> None:
+    ids = _known_accounts() | {int(account_id)}
+    try:
+        LOCAL_ACCOUNT_FILE.write_text(json.dumps({"account_ids": sorted(ids)}), "utf-8")
+    except Exception:
+        pass
+
+
+def _both_hands_visible(raw: dict) -> bool:
+    pls = raw.get("players") or ()
+    return len(pls) == 2 and all(p.get("hand") for p in pls)
+
+
+def _choose_owner(raw: dict) -> tuple[int, str]:
+    """(camp de l'IA, comment il a ete choisi)."""
+    pls = raw.get("players") or ()
+    # Compte connecte lu dans le profil du jeu (lecteur Null's) : fiable pour tout compte et tout deck.
+    game_acc = raw.get("localAccountId")
+    if isinstance(game_acc, int) and game_acc > 0:
+        mine = [int(p["owner"]) for p in pls if p.get("accountId") is not None and int(p["accountId"]) == game_acc]
+        if len(mine) == 1:
+            return mine[0], "game account"
+    if _both_hands_visible(raw):
+        known = _known_accounts()
+        mine = [int(p["owner"]) for p in pls if p.get("accountId") is not None and int(p["accountId"]) in known]
+        if len(mine) == 1:
+            return mine[0], "known account"
+        return int(pls[0]["owner"]), "first player, will be checked at the first card"
+    return int(pls[0]["owner"]), "probe order"
+
+
+def _player(raw: dict, owner: int) -> dict:
+    return next((p for p in raw.get("players") or () if int(p.get("owner", -1)) == int(owner)), {})
+
+
+def _hand_card(pl: dict, slot: int) -> int | None:
+    for h in pl.get("hand") or ():
+        if int(h.get("handIndex", -1)) == int(slot):
+            return int(h.get("cardId", 0))
+    return None
+
+
+def _side_evidence(before: dict, after: dict, owner: int, slot: int) -> int:
+    """+1 si la pose vient bien de notre camp, -1 si elle vient de l'autre, 0 si on ne sait pas."""
+    def played(o: int) -> bool:
+        b, a = _player(before, o), _player(after, o)
+        cb, ca = _hand_card(b, slot), _hand_card(a, slot)
+        try:
+            dropped = float(a.get("elixir") or 0) < float(b.get("elixir") or 0) - 0.9
+        except (TypeError, ValueError):
+            dropped = False
+        return cb is not None and ca is not None and cb != ca and dropped
+    me, other = played(owner), played(1 - owner)
+    if me and not other:
+        return 1
+    if other and not me:
+        return -1
+    return 0
+
+
+def _screen_elixir(touch) -> float | None:
+    """Elixir affiche par la barre rose en bas de l'ecran (celle du joueur local)."""
+    try:
+        r = subprocess.run([touch.adb, "-s", touch.serial, "exec-out", "screencap"], capture_output=True,
+                           timeout=4, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        data = r.stdout
+        w = int.from_bytes(data[0:4], "little"); h = int.from_bytes(data[4:8], "little")
+        hdr = next((k for k in (16, 12) if len(data) - k >= w * h * 4), None)
+        if hdr is None or w <= 0 or h <= 0:
+            return None
+        px = memoryview(data)[hdr:hdr + w * h * 4]
+        # calibre sur 900x2000 : barre a y=1960, 0 elixir a x=244, 10 elixir a x=867
+        y = int(0.98 * h)
+        right = None
+        for x in range(int(240 / 900 * w), w):
+            i = (y * w + x) * 4
+            if px[i] > 180 and px[i + 2] > 150 and px[i + 1] < 120:
+                right = x
+        if right is None:
+            return 0.0
+        return max(0.0, min(10.0, (right * 900.0 / w - 244.0) / 62.3))
+    except Exception:
+        return None
+
+
 def _ability_buttons_visible(touch) -> tuple[bool, bool] | None:
     """(bouton gauche visible, bouton droit visible) d'apres le badge d'elixir rose de chaque bouton."""
     try:
@@ -2088,11 +2274,15 @@ def run_single_match(
     out.mkdir(parents=True, exist_ok=True)
     print("waiting for a battle...", flush=True)
     raw = wait_for_battle(probe, gate)
+    _fill_missing_kinds(raw)
 
     unknown_card_map: dict[int, int] = {}
     _sanitize_raw_cards(raw, bundle, unknown_card_map)
 
-    owner = int(raw["players"][0]["owner"])
+    owner, owner_how = _choose_owner(raw)
+    # Verification toujours active quand les deux mains sont visibles (Null's), meme avec un compte connu :
+    # si l'adversaire est un compte deja retenu (launcher partage, ami), la barre d'elixir tranche.
+    side_check = {"open": _both_hands_visible(raw), "pending": []}
     opponent_tracker = OpponentDeckTracker(1 - owner)
     opponent_tracker.update(raw)
 
@@ -2169,6 +2359,22 @@ def run_single_match(
     total_frames = 0
 
     timing = {"obs_ms": 0.0, "obs_fail": 0}
+    # Null's Royale : la lecture riche renvoie a chaque fois tout l'historique d'evenements de la sonde
+    # (~7-8 Mo de JSON, 0,5-1 s). On la fait au plus une fois par seconde ; entre deux, lecture normale
+    # (~6 Ko, ~20 ms) pour que l'IA decide aussi vite que sur Clash Royale.
+    rich_every_s = 0.0
+    if "nulls_reader" in str(getattr(args, "probe", "") or "") and use_rich:
+        # Lecteur externe Null's : la vue riche ne contient pas l'historique d'evenements (quelques Ko),
+        # on la lit donc a chaque decision, comme cr_reader sur Clash Royale.
+        rich_every_s = 0.0
+        print("[NULLS] reader: rich view every frame (abilities, evolutions)", flush=True)
+    elif _is_nulls_probe(args) and use_rich:
+        # La lecture riche sert surtout aux boutons de capacite (heros / champions). Sans carte a
+        # capacite dans le deck, on s'en passe completement ; sinon une fois toutes les 3 s.
+        rich_every_s = 3.0 if _deck_ability_cards(raw, owner, ability_specs) else float("inf")
+        print("[NULLS] heavy probe read: " + ("every 3 s (ability card in deck)" if rich_every_s == 3.0
+              else "off (no ability card in deck)"), flush=True)
+    rich_clock = {"last": 0.0}
 
     def observe():
         nonlocal rich_frames, total_frames
@@ -2181,12 +2387,16 @@ def run_single_match(
 
     def _observe_inner():
         nonlocal rich_frames, total_frames
-        if use_rich:
+        rich_clock["heavy"] = False
+        if use_rich and (rich_every_s <= 0 or time.monotonic() - rich_clock["last"] >= rich_every_s):
             payload, snap = probe.observe_atomic()
+            rich_clock["last"] = time.monotonic()  # compte a partir de la FIN de la lecture
+            rich_clock["heavy"] = rich_every_s > 0
             if snap is not None:
                 rich_frames += 1
         else:
             payload, snap = probe.observe(), None
+        _fill_missing_kinds(payload)
         _sanitize_raw_cards(payload, bundle, unknown_card_map)
         if snap is not None:
             _sanitize_raw_cards(snap, bundle, unknown_card_map)
@@ -2215,7 +2425,7 @@ def run_single_match(
         "deterministic": not use_sample,
     }, indent=2), "utf-8")
     mode_tag = "observe only" if args.observe_only else ("async tap" if not getattr(args, "sync_confirm", False) else "sync confirm")
-    print(f"AI side = {owner} ({mode_tag}, rich={'ON' if rich_frames else 'OFF'})", flush=True)
+    print(f"AI side = {owner} ({mode_tag}, rich={'ON' if rich_frames else 'OFF'}; {owner_how})", flush=True)
     print(f"DECK_ACTIVE = {json.dumps(list(decks[owner]))}", flush=True)
 
     decisions = plays = confirmed_plays = failed_plays = 0
@@ -2392,6 +2602,8 @@ def run_single_match(
                     entry["touches"] = t_rec
                     plays += 1
                     played_in_step += 1
+                    if side_check["open"]:
+                        side_check["pending"].append((time.monotonic(), first_raw, int(action.hand_slot)))
                 elif action.kind == ActionKind.ACTIVATE_ABILITY:
                     if played_in_step > 0:
                         raw_delay_ms = int((getattr(action, "metadata", None) or {}).get("delay_ms") or 0)
@@ -2425,12 +2637,60 @@ def run_single_match(
                 _diag(out, f"[SLOW] probe read failed after {timing['obs_ms']:.0f} ms: {obs_err}")
                 time.sleep(0.2)
                 continue
-            if timing["obs_ms"] >= 1000:
+            # Null's : la lecture riche planifiee (toutes les 3 s, deck avec heros/champion) est lente par
+            # nature (7-8 Mo) ; on ne la signale que si elle depasse 1,6 s.
+            slow_limit = 1600 if rich_clock.get("heavy") else 1000
+            if timing["obs_ms"] >= slow_limit:
                 detail = list(getattr(probe, "atomic_attempts", []) or [])
                 if not use_rich or detail != getattr(probe, "attempts", []):
                     detail += list(getattr(probe, "attempts", []) or [])
                 _diag(out, f"[SLOW] probe read {timing['obs_ms']:.0f} ms (tick {first.tick}): {' | '.join(detail)}")
             _write_overlay(first, owner, unknown_card_map)
+            if side_check["open"] and not args.observe_only                     and time.monotonic() - side_check.get("last_screen", 0.0) > 1.0:
+                side_check["last_screen"] = time.monotonic()
+                shown = _screen_elixir(touch)
+                el = {int(p_["owner"]): float(p_.get("elixir") or 0.0) for p_ in first_raw.get("players") or ()}
+                if shown is not None and len(el) == 2 and abs(el[0] - el[1]) >= 1.5:
+                    # la barre avance par elixir entier : on compare a la partie entiere
+                    guess = 0 if abs(shown - int(el[0])) < abs(shown - int(el[1])) else 1
+                    votes = side_check.setdefault("votes", [])
+                    votes.append(guess)
+                    if len(votes) >= 2 and votes[-1] == votes[-2]:
+                        acc = _player(first_raw, guess).get("accountId")
+                        if acc is not None:
+                            _remember_account(int(acc))
+                        if guess == owner:
+                            side_check["open"] = False
+                            _diag(out, f"[SIDE] confirmed by the elixir bar: the AI is side {owner} (account remembered)")
+                        else:
+                            _diag(out, f"[SIDE] wrong side: the elixir bar shows {shown:.1f}, side {guess} has "
+                                       f"{el[guess]:.1f}. Switching the AI to side {guess} (account remembered).")
+                            raise BridgeError(SIDE_SWITCH)
+            if side_check["open"] and side_check["pending"]:
+                now = time.monotonic()
+                keep = []
+                for (t_play, raw_before, slot) in side_check["pending"]:
+                    if now - t_play < 0.6:
+                        keep.append((t_play, raw_before, slot))
+                        continue
+                    ev = _side_evidence(raw_before, first_raw, owner, slot) if now - t_play < 4.0 else 0
+                    if ev > 0:
+                        acc = _player(first_raw, owner).get("accountId")
+                        if acc is not None:
+                            _remember_account(int(acc))
+                        side_check["open"] = False
+                        _diag(out, f"[SIDE] confirmed: the AI is side {owner} (account remembered)")
+                        break
+                    if ev < 0:
+                        acc = _player(first_raw, 1 - owner).get("accountId")
+                        if acc is not None:
+                            _remember_account(int(acc))
+                        _diag(out, f"[SIDE] wrong side: the card came from side {1 - owner}. "
+                                   f"Switching the AI to side {1 - owner} (account remembered).")
+                        raise BridgeError(SIDE_SWITCH)
+                    if now - t_play < 4.0:
+                        keep.append((t_play, raw_before, slot))
+                side_check["pending"] = keep
             ended = bool(first_raw.get("ended"))
             if ended and isinstance(first_raw.get("winner"), int):
                 last_winner = int(first_raw["winner"])
@@ -2495,6 +2755,10 @@ def run(args: argparse.Namespace) -> dict:
     bundle = production_semantic_bundle()
     resolution = args.resolution or (None if args.observe_only else detect_resolution(args.adb, args.serial))
     geometry = Geometry.from_profile(args.geometry_profile, resolution, mirror_x=args.mirror_x)
+    if _is_nulls_probe(args):
+        # Null's Royale : la derniere ligne (derriere le Roi) est plus haute a l'ecran ; a -35 px le toucher
+        # tombait sur la cloture / le badge de niveau et la carte n'etait jamais posee (capture 900x2000).
+        geometry = dataclasses.replace(geometry, bottom_margin=70.0 * geometry.height / 2000.0)
     touch = Touch(args.adb, args.serial, geometry, dry_run=args.observe_only)
     automator = MatchAutomator(touch, geometry, max_gem_restarts=args.max_gem_restarts, probe=probe,
                                loss_limit=getattr(args, "stop_after_losses", 3))
@@ -2502,16 +2766,25 @@ def run(args: argparse.Namespace) -> dict:
     results: list[dict] = []
     total_matches = max(1, int(args.loop_matches))
     base_dir = args.artifact_dir or (HERE / "runs" / time.strftime("%Y-%m-%d_%Hh%Mm%Ss"))
+    _tee_stdout(Path(base_dir) / "bridge.log")
     failures = 0
     try:
         for match_idx in range(total_matches):
             match_dir = base_dir if total_matches == 1 else (base_dir / f"match_{match_idx + 1:02d}")
             print(f"MATCH {match_idx + 1}/{total_matches}", flush=True)
             try:
-                res = run_single_match(
-                    args, probe=probe, gate=gate, identity=identity,
-                    loaded=loaded, bundle=bundle, geometry=geometry, touch=touch, out=match_dir,
-                )
+                res = None
+                for _side_try in range(2):
+                    try:
+                        res = run_single_match(
+                            args, probe=probe, gate=gate, identity=identity,
+                            loaded=loaded, bundle=bundle, geometry=geometry, touch=touch, out=match_dir,
+                        )
+                        break
+                    except BridgeError as side_err:
+                        if str(side_err) != SIDE_SWITCH or _side_try == 1:
+                            raise
+                        print("[SIDE] restarting this match on the other side...", flush=True)
                 failures = 0
             except BridgeError as error:
                 # Une partie illisible (sonde coupee, ecran inattendu) ne doit pas arreter toute la serie.

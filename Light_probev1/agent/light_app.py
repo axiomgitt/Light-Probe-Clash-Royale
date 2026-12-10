@@ -86,6 +86,7 @@ if FROZEN:
     L.FIRSTLIGHT_ROOT = str(L.SONDE_DIR)
     L.ADB_EXE = L.SONDE_DIR / "outils" / "adb" / "adb.exe"
     L.NULLS_PROBE_PATH = L.SONDE_DIR / "probe" / "out" / "libcrprobe.so"
+    L.NULLS_READER_PATH = L.SONDE_DIR / "probe" / "out" / "nulls_reader"
     L.NULLS_FRIDA_SERVER = L.SONDE_DIR / "outils" / "frida" / "frida-server"
     L.NULLS_FRIDA_PY = L.SONDE_DIR / "outils" / "frida_env" / "Scripts" / "python.exe"
     L.NULLS_INJECT_JS = AGENT_DIR / "nulls_inject.js"
@@ -224,6 +225,7 @@ class Api:
     _cleanup_other_probe = L.LightLauncherApp._cleanup_other_probe
     _ensure_probe_ready = L.LightLauncherApp._ensure_probe_ready
     _ensure_nulls_probe_ready = L.LightLauncherApp._ensure_nulls_probe_ready
+    _start_nulls_reader = L.LightLauncherApp._start_nulls_reader
     _compute_model_stats = L.LightLauncherApp._compute_model_stats
 
     def __init__(self) -> None:
@@ -680,7 +682,11 @@ class Api:
                    "--port", str(c["port"]), "--checkpoint", str(info["path"]),
                    "--device", c["dev"], "--loop-matches", str(max(1, int(c["matches"])))]
             if c["world"] == "nr":
-                cmd += ["--probe", str(L.NULLS_PROBE_PATH), "--no-strict-gate"]
+                if getattr(self, "_nulls_backend", "") == "reader":
+                    # Lecteur externe sans Frida (lecture seule, vue riche legere)
+                    cmd += ["--probe", str(L.NULLS_READER_PATH), "--no-strict-gate"]
+                else:
+                    cmd += ["--probe", str(L.NULLS_PROBE_PATH), "--no-strict-gate"]
             if c["mode"] == "Hybrid":
                 cmd.append("--hybrid")
             elif c["mode"] == "Stochastic":
