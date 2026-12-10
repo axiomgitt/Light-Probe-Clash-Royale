@@ -52,8 +52,6 @@ DECISION_TICKS = 5
 
 DEFAULT_ADB = str(SONDE / "outils" / "adb" / "adb.exe")
 DEFAULT_SERIAL = "127.0.0.1:16384"
-RAW_TAP_SCRIPT = "/data/local/tmp/tapdev.sh"
-RAW_TAP_Y_SCALE = 1.0
 DEFAULT_CHECKPOINT = SONDE / "modele" / "v7_upd_300.pt"
 
 RULESET_ID = hashlib.sha256(b"supercell.160635013.x86_64").hexdigest()
@@ -340,6 +338,25 @@ def detect_resolution(adb: str, serial: str) -> str | None:
         return None
 
 
+def parse_touch_device(getevent_lp: str) -> tuple[str, int, int] | None:
+    """Premier peripherique multitouch de la sortie de "getevent -lp" : (chemin, max_x, max_y)."""
+    for block in re.split(r"(?m)^add device \d+: ", getevent_lp)[1:]:
+        mx = re.search(r"ABS_MT_POSITION_X.*?max\s+(\d+)", block)
+        my = re.search(r"ABS_MT_POSITION_Y.*?max\s+(\d+)", block)
+        path = block.split(None, 1)[0] if block.split() else ""
+        if mx and my and int(mx.group(1)) > 0 and int(my.group(1)) > 0 and path.startswith("/dev/input/event"):
+            return path, int(mx.group(1)), int(my.group(1))
+    return None
+
+
+def raw_tap_command(dev: str, x: int, y: int) -> str:
+    """Commande shell d'un appui puis d'un relachement (slot 0) sur le peripherique tactile."""
+    down = ((3, 47, 0), (3, 57, 4242), (3, 53, int(x)), (3, 54, int(y)), (1, 330, 1), (0, 0, 0))
+    up = ((3, 47, 0), (3, 57, 4294967295), (1, 330, 0), (0, 0, 0))
+    send = lambda events: "; ".join(f"sendevent {dev} {t} {c} {v}" for t, c, v in events)
+    return f"su 0 sh -c '{send(down)}; sleep 0.08; {send(up)}'"
+
+
 class Touch:
     def __init__(self, adb: str, serial: str, geometry: Geometry, *, dry_run: bool, pause_ms: int = 120) -> None:
         self.adb, self.serial, self.geometry, self.dry_run, self.pause_ms = adb, serial, geometry, dry_run, pause_ms
@@ -347,26 +364,27 @@ class Touch:
         self.last_play = 0.0
         self._shell_proc: subprocess.Popen | None = None
         self._cmd_seq: int = 0
-        self._raw_y_scale: float = self._detect_raw_y_scale()
+        # (peripherique, max_x, max_y) du tactile, ou None : raw_tap passe alors par "input tap"
+        self._touch_dev: tuple[str, int, int] | None = self._detect_touch_device()
 
-    def _detect_raw_y_scale(self) -> float:
-        if self.dry_run or not self.geometry.height:
-            return RAW_TAP_Y_SCALE
-        try:
-            out = subprocess.check_output(
-                [self.adb, "-s", self.serial, "shell", "getevent -lp /dev/input/event4"],
-                text=True, timeout=3, stderr=subprocess.DEVNULL,
-            )
-            for ln in out.splitlines():
-                if "ABS_MT_POSITION_Y" in ln:
-                    m = re.search(r"max\s+(\d+)", ln)
-                    if m:
-                        max_y = int(m.group(1))
-                        if max_y > 0:
-                            return max_y / float(self.geometry.height)
-        except Exception:
-            pass
-        return RAW_TAP_Y_SCALE
+    def _detect_touch_device(self) -> tuple[str, int, int] | None:
+        """Cherche l'ecran tactile de l'emulateur (le numero /dev/input/eventN change d'un PC a l'autre)."""
+        if self.dry_run:
+            return None
+        for prefix in ("", "su 0 "):
+            try:
+                out = subprocess.run([self.adb, "-s", self.serial, "shell", prefix + "getevent -lp"],
+                                     capture_output=True, text=True, timeout=6,
+                                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout or ""
+            except Exception:
+                continue
+            dev = parse_touch_device(out)
+            if dev is not None:
+                if (dev[1] > dev[2]) != (self.geometry.width > self.geometry.height):
+                    break   # axes tournes par rapport a l'ecran : "input tap" est plus sur
+                return dev
+        print("[AUTO-UI] touch device not found: using plain ADB taps for the menu buttons", flush=True)
+        return None
 
     def _ensure_shell(self) -> subprocess.Popen | None:
         if self.dry_run:
@@ -435,9 +453,14 @@ class Touch:
         self._adb_shell("input", "tap", str(x), str(y))
 
     def raw_tap(self, x: int, y: int) -> None:
-        """Tap par evenements bruts du tactile (echelle auto-detectee depuis event4)."""
-        self._adb_shell("su", "0", "sh", RAW_TAP_SCRIPT, str(int(x)),
-                        str(int(round(y * self._raw_y_scale))))
+        """Tap par evenements du tactile ("input tap" est muet sur certains ecrans de menu).
+        Les commandes sont envoyees directement : aucun script a installer dans l'emulateur."""
+        if self._touch_dev is None:
+            self.tap(int(x), int(y))
+            return
+        dev, max_x, max_y = self._touch_dev
+        self._adb_shell(raw_tap_command(dev, round(x * max_x / self.geometry.width),
+                                        round(y * max_y / self.geometry.height)))
 
     def swipe(self, x0: int, y0: int, x1: int, y1: int, duration_ms: int = 240) -> None:
         self._adb_shell("input", "swipe", str(x0), str(y0), str(x1), str(y1), str(duration_ms))
@@ -2318,7 +2341,15 @@ def run_single_match(
     use_hybrid = bool(getattr(args, "hybrid", False))
     use_stochastic = bool(getattr(args, "stochastic", False))
     use_sample = use_hybrid or use_stochastic
-    if getattr(loaded, "is_buttercup", False):
+    if getattr(loaded, "is_golemsmash", False):
+        from golemsmash_adapter import GolemSmashSession
+        # GolemSmash tire ses actions comme le bot.py de son auteur (temperature 0.25).
+        session = GolemSmashSession(loaded, owner=owner, temperature=0.25, sample=True)
+        # ce que le modele recoit a chaque decision (en-tete par nom + lignes d'entites), pour verification
+        # (environ 4 Mo par match : seulement si LIGHT_GS_OBS=1)
+        if os.environ.get("LIGHT_GS_OBS") == "1":
+            session.dump_path = Path(out) / "golemsmash_obs.jsonl"
+    elif getattr(loaded, "is_buttercup", False):
         from buttercup_adapter import ButtercupSession
         session = ButtercupSession(loaded, owner=owner, sample=use_sample,
                                    gate=("sampled" if use_sample else "threshold"))  # hybride = tirage (comme avant 08h52)
@@ -2506,6 +2537,8 @@ def run_single_match(
                 and (now_mono - full_elixir_since) >= 1.0
             )
             try:
+                if hasattr(session, "raw"):
+                    session.raw = first_raw   # GolemSmash : trame brute (main, deck, parametres de carte)
                 decision = session.decide(first, force_act=force_act)
             except Exception as decide_err:
                 msg = f"{type(decide_err).__name__}: {decide_err}"
@@ -2746,7 +2779,10 @@ def run(args: argparse.Namespace) -> dict:
 
     from buttercup_adapter import is_buttercup_checkpoint, load_buttercup_checkpoint
     from cr_rl_adapter import is_cr_rl_checkpoint, load_cr_rl_checkpoint
-    if is_buttercup_checkpoint(args.checkpoint):
+    from golemsmash_adapter import is_golemsmash_checkpoint, load_golemsmash
+    if is_golemsmash_checkpoint(args.checkpoint):
+        loaded = load_golemsmash(args.checkpoint, device=args.device)
+    elif is_buttercup_checkpoint(args.checkpoint):
         loaded = load_buttercup_checkpoint(args.checkpoint, device=args.device)
     elif is_cr_rl_checkpoint(args.checkpoint):
         loaded = load_cr_rl_checkpoint(args.checkpoint, device=args.device)
@@ -2755,6 +2791,9 @@ def run(args: argparse.Namespace) -> dict:
     bundle = production_semantic_bundle()
     resolution = args.resolution or (None if args.observe_only else detect_resolution(args.adb, args.serial))
     geometry = Geometry.from_profile(args.geometry_profile, resolution, mirror_x=args.mirror_x)
+    if resolution and resolution != f"{geometry.width}x{geometry.height}":
+        print(f"WARNING screen is {resolution} but Light AI is calibrated for {geometry.width}x{geometry.height}: "
+              "taps will miss. Set MuMu to 900x2000, 1080x2400 or 720x1600.", flush=True)
     if _is_nulls_probe(args):
         # Null's Royale : la derniere ligne (derriere le Roi) est plus haute a l'ecran ; a -35 px le toucher
         # tombait sur la cloture / le badge de niveau et la carte n'etait jamais posee (capture 900x2000).

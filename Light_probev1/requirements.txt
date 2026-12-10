@@ -8,3 +8,4 @@ sc-compression==0.6.5
 zstandard==0.25.0
 wandb==0.22.3
 tzdata
+onnxruntime==1.32.0

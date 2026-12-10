@@ -94,7 +94,7 @@ if FROZEN:
 WORLD_KEYS = {"cr": L.GAME_CR, "nr": L.GAME_NULLS}
 KEY_OF = {v: k for k, v in WORLD_KEYS.items()}
 WORLD_MAP_PATH = lambda: L.RUNS_DIR / "worlds.json"  # noqa: E731
-BRIDGES = (L.BRIDGE_ALL, L.BRIDGE_LIGHT_V4, L.BRIDGE_CR_RL, L.BRIDGE_BUTTERCUP)
+BRIDGES = (L.BRIDGE_ALL, L.BRIDGE_LIGHT_V4, L.BRIDGE_CR_RL, L.BRIDGE_BUTTERCUP, L.BRIDGE_GOLEMSMASH)
 DECKS = (L.DECK_AUTO, L.DECK_GRAVEYARD, L.DECK_ANY)
 
 DEFAULT_CFG = {
@@ -181,7 +181,7 @@ def _open_pt_dialog(initial_dir: Path) -> str | None:
     ofn = _OPENFILENAMEW()
     ofn.lStructSize = ctypes.sizeof(_OPENFILENAMEW)
     ofn.hwndOwner = _find_own_hwnd() or None
-    ofn.lpstrFilter = "PyTorch models (*.pt)\0*.pt\0All files (*.*)\0*.*\0\0"
+    ofn.lpstrFilter = "Models (*.pt, *.onnx)\0*.pt;*.onnx\0All files (*.*)\0*.*\0\0"
     ofn.lpstrFile = ctypes.cast(buf, wintypes.LPWSTR)
     ofn.nMaxFile = 4096
     ofn.lpstrInitialDir = str(initial_dir)
@@ -315,7 +315,7 @@ class Api:
         models, seen = [], set()
         cache = getattr(self, "_hash_cache", {})
         self._hash_cache = cache
-        for p in sorted(L.MODELE_DIR.glob("*.pt")):
+        for p in sorted(list(L.MODELE_DIR.glob("*.pt")) + list(L.MODELE_DIR.glob("*.onnx"))):
             if p.name in seen:
                 continue
             seen.add(p.name)

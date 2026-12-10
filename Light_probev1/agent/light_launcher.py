@@ -62,6 +62,7 @@ BRIDGE_ALL = "All bridges"
 BRIDGE_LIGHT_V4 = "Light V4 (PolicySessionV4)"
 BRIDGE_CR_RL = "cr-rl-public (Net)"
 BRIDGE_BUTTERCUP = "Buttercup by B) (v3)"
+BRIDGE_GOLEMSMASH = "GolemSmash (ONNX)"
 
 GAME_CR = "Clash Royale"
 GAME_NULLS = "Null's Royale"
@@ -160,6 +161,8 @@ ACCENT_RED = "#fb4e6d"
 
 def detect_checkpoint_bridge(path: Path) -> str:
     """Fast detection (< 5 ms) of whether a .pt file is Buttercup, cr-rl-public, or Light V4."""
+    if Path(path).suffix.lower() == ".onnx":
+        return BRIDGE_GOLEMSMASH
     try:
         with zipfile.ZipFile(path, "r") as zf:
             for name in zf.namelist():
@@ -181,6 +184,8 @@ def bridge_meta(bridge: str) -> tuple[str, str, str]:
         return "Buttercup", "ButtercupSession", ACCENT_MAGENTA
     if bridge == BRIDGE_CR_RL:
         return "cr-rl", "CrRlSession", ACCENT_VIOLET_SOFT
+    if bridge == BRIDGE_GOLEMSMASH:
+        return "GolemSmash", "GolemSmashSession", ACCENT_AMBER
     return "Light V4", "PolicySessionV4", ACCENT_CYAN
 
 
@@ -193,6 +198,8 @@ def expected_deck_for_model(name: str, bridge: str) -> tuple[str, set[int]]:
         return "Evo Ebarbs / Battle Ram", set()
     if bridge == BRIDGE_CR_RL:
         return "General / Meta", set()
+    if bridge == BRIDGE_GOLEMSMASH:
+        return "Golem (any deck)", set()
     return "General", set()
 
 
@@ -1118,7 +1125,7 @@ class LightLauncherApp(tk.Tk):
         tk.Label(cfg_card, text="Bridge", font=("Segoe UI", 8), bg=BG_SURFACE, fg=FG_SUB).pack(anchor="w", pady=(0, 3))
         self._combo_bridge = ttk.Combobox(
             cfg_card, textvariable=self._bridge_var,
-            values=(BRIDGE_ALL, BRIDGE_LIGHT_V4, BRIDGE_CR_RL, BRIDGE_BUTTERCUP),
+            values=(BRIDGE_ALL, BRIDGE_LIGHT_V4, BRIDGE_CR_RL, BRIDGE_BUTTERCUP, BRIDGE_GOLEMSMASH),
             state="readonly", font=("Segoe UI", 9), style="Dark.TCombobox",
         )
         self._combo_bridge.pack(fill=tk.X, pady=(0, 8))
@@ -1248,6 +1255,7 @@ class LightLauncherApp(tk.Tk):
             (BRIDGE_LIGHT_V4, "Light V4", "PolicySessionV4", "Graveyard"),
             (BRIDGE_CR_RL, "cr-rl-public", "CrRlSession", "General / Meta"),
             (BRIDGE_BUTTERCUP, "Buttercup by B)", "ButtercupSession", "Evo Ebarbs / Ram"),
+            (BRIDGE_GOLEMSMASH, "GolemSmash", "GolemSmashSession", "Golem (any deck)"),
         ]
         for idx, (bfull, btitle, bcls, bdeck) in enumerate(bridge_defs):
             cnt = sum(1 for m in self._all_models if m["bridge"] == bfull)
@@ -2193,7 +2201,7 @@ class LightLauncherApp(tk.Tk):
         if NULLS_MODEL_DIR != MODELE_DIR and NULLS_MODEL_DIR.is_dir():
             scan_dirs.append(NULLS_MODEL_DIR)
         for mdir in scan_dirs:
-            for p in sorted(mdir.glob("*.pt")):
+            for p in sorted(list(mdir.glob("*.pt")) + list(mdir.glob("*.onnx"))):
                 if p.name in seen_names:
                     continue
                 seen_names.add(p.name)
@@ -2291,7 +2299,7 @@ class LightLauncherApp(tk.Tk):
     def _add_model(self) -> None:
         src_str = filedialog.askopenfilename(
             title="Choose a PyTorch model (.pt)",
-            filetypes=[("PyTorch Models", "*.pt"), ("All files", "*.*")],
+            filetypes=[("Models", "*.pt *.onnx"), ("All files", "*.*")],
         )
         if not src_str:
             return
