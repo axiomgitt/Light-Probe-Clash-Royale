@@ -1,0 +1,17 @@
+.venv/
+outils/frida_env/
+outils/frida/
+__pycache__/
+*.pyc
+agent/runs/
+agent/launcher_prefs.json
+modele/*.pt
+modele/**/*.pt
+agent/overlay.flag
+agent/overlay_board.json
+agent/overlay_board.tmp
+agent/light_app.log
+agent/backup_before_issues/
+*.bak_*
+*.old_before_*
+LightAI_*.exe
