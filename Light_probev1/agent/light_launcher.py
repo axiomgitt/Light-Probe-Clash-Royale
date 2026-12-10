@@ -69,6 +69,22 @@ NULLS_PACKAGE = "nullsroyale.rel.free"
 NULLS_PROBE_PATH = SONDE_DIR / "probe" / "out" / "libcrprobe.so"
 NULLS_FRIDA_SERVER = SONDE_DIR / "outils" / "frida" / "frida-server"
 NULLS_FRIDA_PY = SONDE_DIR / "outils" / "frida_env" / "Scripts" / "python.exe"
+
+
+def _frida_python() -> Path | None:
+    """Python avec frida-tools : l'ancien outils/frida_env s'il existe, sinon le .venv (install.bat)."""
+    for cand in (NULLS_FRIDA_PY, PYTHON_EXE):
+        try:
+            cand = Path(cand)
+            if not cand.is_file():
+                continue
+            r = subprocess.run([str(cand), "-c", "import frida, frida_tools"], capture_output=True,
+                               timeout=20, creationflags=CREATE_NO_WINDOW)
+            if r.returncode == 0:
+                return cand
+        except Exception:
+            continue
+    return None
 NULLS_MODEL_DIR = MODELE_DIR
 NULLS_INJECT_JS = AGENT_DIR / "nulls_inject.js"
 
@@ -2386,15 +2402,20 @@ class LightLauncherApp(tk.Tk):
     def _ensure_nulls_probe_ready(self, serial: str, port: int) -> bool:
         """Prepare and Frida-inject libcrprobe.so into nullsroyale.rel.free on MuMu."""
         probe_local = Path(self._nulls_probe_var.get().strip() or str(NULLS_PROBE_PATH))
+        frida_py = _frida_python()
         for req_name, req_path in (
             ("libcrprobe.so", probe_local),
             ("frida-server", NULLS_FRIDA_SERVER),
-            ("Frida Python", NULLS_FRIDA_PY),
             ("nulls_inject.js", NULLS_INJECT_JS),
         ):
             if not req_path.is_file():
-                self._log(f"Missing Null's Royale file ({req_name}): {req_path}", "err")
+                hint = " - run install.bat again" if req_name == "frida-server" else ""
+                self._log(f"Missing Null's Royale file ({req_name}): {req_path}{hint}", "err")
                 return False
+        if frida_py is None:
+            self._log("Frida is not installed in .venv - run install.bat again "
+                      "(it installs frida and frida-tools).", "err")
+            return False
 
         def _adb(*args: str, timeout: float = 30.0) -> subprocess.CompletedProcess:
             return subprocess.run(
@@ -2457,7 +2478,7 @@ class LightLauncherApp(tk.Tk):
             _adb("forward", "tcp:27042", "tcp:27042", timeout=5)
             res = subprocess.run(
                 [
-                    str(NULLS_FRIDA_PY), "-m", "frida_tools.repl",
+                    str(frida_py), "-m", "frida_tools.repl",
                     "-H", "127.0.0.1:27042", "-p", str(pid),
                     "-l", str(NULLS_INJECT_JS), "-q", "-t", "15",
                 ],
