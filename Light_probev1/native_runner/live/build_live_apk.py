@@ -71,7 +71,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--probe", type=Path, required=True)
     parser.add_argument("--input-apk", type=Path, default=ROOT / "user-provided/nulls-royale.apk")
-    parser.add_argument("--work", type=Path, default=Path(r"C:\analyse_sonde\build\live_apk"))
+    parser.add_argument("--work", type=Path, default=Path("build/live_apk"))
     parser.add_argument("--out", type=Path, default=ROOT / "build/cr-ai-live.apk")
     args = parser.parse_args()
 

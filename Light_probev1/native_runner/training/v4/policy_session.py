@@ -48,6 +48,7 @@ class LoadedPolicyV4:
 class PolicyDecisionV4:
     decoded: DecodedActionSequenceV4
     inference_ms: float
+    viz: dict | None = None
 
 
 def _copy_tensor_record_(target: object, source: object) -> None:
@@ -346,7 +347,50 @@ class PolicySessionV4:
         self.tensorizer.record_action(output.actions, host_batch, row=0, validate=False)
         self.state = output.next_state
         self._first_decision = False
-        return PolicyDecisionV4(decoded=decoded, inference_ms=inference_ms)
+        viz_info: dict | None = None
+        try:
+            g_probs = getattr(self.model, "_last_viz_gate_probs", None)
+            c_probs = getattr(self.model, "_last_viz_cand_probs", None)
+            if isinstance(g_probs, list) and len(g_probs) >= 2:
+                act_p = float(g_probs[1])
+                slot_probs = [0.0, 0.0, 0.0, 0.0]
+                slot_cids: list[int | None] = [None, None, None, None]
+                local_pl = next((pl for pl in observation.players if int(pl.owner) == int(self.actor_owner)), None)
+                if local_pl is not None:
+                    for idx, cid in enumerate(list(getattr(local_pl, "hand", ()) or ())[:4]):
+                        slot_cids[idx] = int(cid) if isinstance(cid, int) else getattr(cid, "card_id", None)
+                if isinstance(c_probs, list):
+                    cands = host_batch.candidates
+                    n_cands = min(len(c_probs), int(cands.mask.shape[1]))
+                    for ci in range(n_cands):
+                        if bool(cands.mask[0, ci].item()) and int(cands.variant[0, ci].item()) == CANDIDATE_DEPLOY:
+                            hs = int(cands.native_hand_slot[0, ci].item())
+                            if 0 <= hs < 4:
+                                slot_probs[hs] += float(c_probs[ci])
+                playable_slots = list(getattr(observation.action_mask, "hand_slots", (False, False, False, False))[:4])
+                while len(playable_slots) < 4:
+                    playable_slots.append(False)
+                chosen = None
+                for a in decoded.actions:
+                    if getattr(a, "hand_slot", None) is not None and 0 <= int(a.hand_slot) < 4:
+                        chosen = int(a.hand_slot)
+                        break
+                viz_info = {
+                    "act_prob": act_p,
+                    "chosen_slot": chosen,
+                    "slots": [
+                        {
+                            "slot": i,
+                            "card_id": slot_cids[i],
+                            "prob": float(slot_probs[i]),
+                            "playable": bool(playable_slots[i]),
+                        }
+                        for i in range(4)
+                    ],
+                }
+        except Exception:
+            viz_info = None
+        return PolicyDecisionV4(decoded=decoded, inference_ms=inference_ms, viz=viz_info)
 
 
 def build_policy_session_v4(

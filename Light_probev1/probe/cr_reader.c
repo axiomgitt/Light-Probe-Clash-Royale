@@ -94,13 +94,37 @@ static int region_in(struct Region *regions, int count, uintptr_t address) {
   return -1;
 }
 
-static int readable(uintptr_t address, size_t size) {
+static void parse_maps(void);
+// La carte memoire mise en cache vieillit quand le jeu alloue de nouvelles
+// zones (le tas grossit en cours de match) : une adresse valide parait alors
+// illisible. On la relit (quelques ms) au plus une fois par min_age_ms.
+static pthread_mutex_t g_maps_lock = PTHREAD_MUTEX_INITIALIZER;
+static volatile uint64_t g_maps_ms = 0;
+static int refresh_maps(uint64_t min_age_ms) {
+  int done = 0;
+  if (min_age_ms > 0 && g_maps_ms != 0 && now_ms() - g_maps_ms < min_age_ms) return 0;  // sans verrou (chemin chaud)
+  pthread_mutex_lock(&g_maps_lock);
+  uint64_t t = now_ms();
+  if (g_maps_ms == 0 || t - g_maps_ms >= min_age_ms) { parse_maps(); g_maps_ms = now_ms(); done = 1; }
+  pthread_mutex_unlock(&g_maps_lock);
+  return done;
+}
+
+static int readable_cached(uintptr_t address, size_t size) {
   if (address < 0x10000 || size == 0) return 0;
   uintptr_t end = address + size;
   if (end < address) return 0;
   struct Region *regions = g_regions;
   int i = region_in(regions, g_region_count, address);
   return i >= 0 && end <= regions[i].hi;
+}
+
+static int readable(uintptr_t address, size_t size) {
+  if (readable_cached(address, size)) return 1;
+  if (address < 0x10000 || size == 0 || address + size < address) return 0;
+  // adresse inconnue de la carte : carte peut-etre perimee, on la relit (limite a 4/s)
+  if (refresh_maps(250)) return readable_cached(address, size);
+  return 0;
 }
 
 static size_t read_bytes(uintptr_t address, void *out, size_t size) {
@@ -276,6 +300,11 @@ static void load_build_id(void) {
 // ---------------------------------------------------------------- signature du gestionnaire
 // Conditions de READER.md : en-tete d'objet a vtable libg, tick <= tick serveur,
 // duree de tick 1000, monde qui pointe en retour, tour du Roi.
+// Champ +0x68 : vitesse de lecture du combat en pour-mille (1000 = normal). Le client la
+// fait varier (ex. 934, 967) pour se resynchroniser avec le serveur : ce n'est pas une
+// constante. Exiger 1000 faisait croire la partie perdue (~3 s de coupure).
+static int rate_ok(uint32_t rate) { return rate >= 500u && rate <= 2000u; }
+
 static int manager_signature_valid(uintptr_t v) {
   if (!is_writable(v) || (v & 7) != 0) return 0;
   uintptr_t header = r64(v + 0x08);
@@ -283,7 +312,7 @@ static int manager_signature_valid(uintptr_t v) {
   if (!in_libg(r64(header))) return 0;
   uint32_t tick = r32(v + 0x60), server = r32(v + 0x64);
   if (tick == 0 || tick > server || server > 60000u) return 0;
-  if (r32(v + 0x68) != 1000u) return 0;
+  if (!rate_ok(r32(v + 0x68))) return 0;
   uintptr_t world = r64(v + 0xa8);
   if (!is_writable(world) || !readable(world, 0x100)) return 0;
   if (r64(world + 0x08) != v) return 0;
@@ -291,18 +320,22 @@ static int manager_signature_valid(uintptr_t v) {
   return 1;
 }
 
-static int manager_alive(uintptr_t v) {
-  if (v == 0 || !readable(v, 0xb0)) return 0;
+// Code de la premiere condition qui echoue (0 = vivant) : sert au journal de diagnostic.
+static int manager_alive_code(uintptr_t v) {
+  if (v == 0 || !readable(v, 0xb0)) return 1;
   uintptr_t header = r64(v + 0x08);
-  if (header == 0 || !in_libg(r64(header))) return 0;
+  if (header == 0 || !in_libg(r64(header))) return 2;
   uint32_t tick = r32(v + 0x60), server = r32(v + 0x64);
-  if (tick == 0 || tick > server || server > 60000u) return 0;
-  if (r32(v + 0x68) != 1000u) return 0;
+  if (tick == 0) return 3;
+  if (tick > server) return 4;
+  if (server > 60000u) return 5;
+  if (!rate_ok(r32(v + 0x68))) return 6;
   uintptr_t world = r64(v + 0xa8);
-  if (world == 0 || !readable(world, 0x100)) return 0;
-  if (r64(world + 0x08) != v) return 0;
-  return r64(world + 0xe0) != 0;
+  if (world == 0 || !readable(world, 0x100)) return 7;
+  if (r64(world + 0x08) != v) return 8;
+  return r64(world + 0xe0) != 0 ? 0 : 9;
 }
+static int manager_alive(uintptr_t v) { return manager_alive_code(v) == 0; }
 
 static void mark_dead(uintptr_t v) {
   if (v == 0) return;
@@ -372,13 +405,14 @@ static int region_scan_order(int i) {
   return bucket * 2 + (r->lo >= 0x700000000000ULL ? 0 : 1);
 }
 
+static volatile uintptr_t g_hint = 0;  // dernier gestionnaire abandonne : sa region est relue en premier
 static uintptr_t discover(void) {
   uintptr_t found = 0; uint32_t best_tick = 0; int any = 0;
   uintptr_t hint = 0;
-  pthread_mutex_lock(&g_lock); hint = g_manager; pthread_mutex_unlock(&g_lock);
+  pthread_mutex_lock(&g_lock); hint = g_manager ? g_manager : g_hint; pthread_mutex_unlock(&g_lock);
 
   // La cartographie peut avoir vieilli (nouvelle bataille, tas qui grossit).
-  parse_maps();
+  refresh_maps(0);
   fprintf(stderr, "discover start regions=%d hint=%llx\n", g_region_count, (unsigned long long)hint);
 
   // 0) la region du dernier gestionnaire (souvent reutilisee par la suivante)
@@ -432,19 +466,35 @@ static uintptr_t current_manager(void) {
   uintptr_t v = g_manager;
   // Une lecture peut echouer une fois pendant une transition du moteur : on
   // n'abandonne le gestionnaire qu'apres plusieurs echecs consecutifs.
-  static int misses = 0;
-  if (v != 0 && !manager_alive(v)) {
-    if (++misses >= 3) { mark_dead(v); g_manager = 0; v = 0; misses = 0; }
-    else { g_want_discovery = 1; }
+  // Le test de vie echoue parfois quelques millisecondes pendant une transition
+  // du moteur (le meme gestionnaire est retrouve juste apres). On ne l'abandonne
+  // donc qu'apres 1,5 s d'echecs continus, sans relancer de recherche entre-temps :
+  // la recherche bloquait les lectures ~3 s et le bot ne voyait plus le terrain.
+  static uint64_t miss_since = 0;
+  if (v != 0 && !manager_alive(v) && !(refresh_maps(0) && manager_alive(v))) {
+    uint64_t t = now_ms();
+    if (miss_since == 0) {
+      miss_since = t;
+      fprintf(stderr, "alive KO code=%d tick=%u server=%u f68=%u\n", manager_alive_code(v),
+              r32(v + 0x60), r32(v + 0x64), r32(v + 0x68));
+    }
+    if (t - miss_since >= 1500) {
+      fprintf(stderr, "alive abandon code=%d apres %llu ms\n", manager_alive_code(v),
+              (unsigned long long)(t - miss_since));
+      g_hint = v; mark_dead(v); g_manager = 0; miss_since = 0;
+    }
+    v = 0;  // lecture transitoire refusee, gestionnaire conserve
   } else if (v != 0) {
-    misses = 0;
+    if (miss_since != 0)
+      fprintf(stderr, "alive OK apres %llu ms\n", (unsigned long long)(now_ms() - miss_since));
+    miss_since = 0;
   }
   if (v != 0 && manager_finalized(v) && now_ms() - g_retire_ms > 1500) {
     mark_dead(v);
     g_retire_ms = now_ms();
     g_want_discovery = 1;
   }
-  if (v == 0) g_want_discovery = 1;
+  if (g_manager == 0) g_want_discovery = 1;
   pthread_mutex_unlock(&g_lock);
   return v;
 }
@@ -1569,7 +1619,8 @@ static int observe_into(struct Buf *b, int rich) {
     }
   }
   if (m == 0) {
-    bput(b, "{\"ok\":false,\"error\":\"%s\"}", g_scanning ? "discovery in progress" : "no battle manager");
+    bput(b, "{\"ok\":false,\"error\":\"%s\"}", g_scanning ? "discovery in progress"
+         : (g_manager != 0 ? "battle manager revalidating" : "no battle manager"));
     return 0;
   }
   uintptr_t world = r64(m + 0xa8);
@@ -1988,6 +2039,19 @@ static int tick_of(const char *json) {
   return p == NULL ? -1 : atoi(p + 7);
 }
 
+// nombre d'objets rendus par une reponse (liste des unites), -1 si absent
+static int returned_of(const char *json) {
+  const char *p = strstr(json, "\"returned\":");
+  return p == NULL ? -1 : atoi(p + 11);
+}
+
+// rich : count == returned et pas de troncature
+static int rich_complete(const char *json) {
+  const char *p = strstr(json, "],\"count\":");
+  if (p == NULL) return 0;
+  return atoi(p + 10) == returned_of(json) && strstr(json, "\"truncated\":false") != NULL;
+}
+
 static void handle(int fd, const char *command, char *response) {
   struct Buf b = {response, 0, RESPONSE_CAP, 0};
   response[0] = '\0';
@@ -2016,12 +2080,16 @@ static void handle(int fd, const char *command, char *response) {
       struct Buf o = {ordinary, 0, RESPONSE_CAP, 0};
       struct Buf r = {rich, 0, RESPONSE_CAP, 0};
       int matched = 0;
-      for (int attempt = 0; attempt < 3 && !matched; ++attempt) {
+      // Les deux listes doivent decrire exactement le meme instant (meme tick et
+      // memes unites) : sinon on relit les deux, jusqu'a 6 fois (~15 ms chacune).
+      for (int attempt = 0; attempt < 6 && !matched; ++attempt) {
         observe_stable(&o, 0);
         observe_stable(&r, 1);
         int tick = tick_of(ordinary);
         if (tick < 0) break;  // aucune bataille : inutile de rejouer
-        matched = tick == tick_of(rich);
+        matched = tick == tick_of(rich)
+                  && returned_of(ordinary) == returned_of(rich)
+                  && rich_complete(rich);
       }
       bput(&b, "{\"ok\":true,\"ordinary\":%s,\"rich\":%s}", ordinary, rich);
     } else {

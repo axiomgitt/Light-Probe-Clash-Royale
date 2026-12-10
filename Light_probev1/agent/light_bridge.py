@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import socket
 import subprocess
@@ -51,7 +52,7 @@ DECISION_TICKS = 5
 DEFAULT_ADB = str(SONDE / "outils" / "adb" / "adb.exe")
 DEFAULT_SERIAL = "127.0.0.1:16384"
 RAW_TAP_SCRIPT = "/data/local/tmp/tapdev.sh"
-RAW_TAP_Y_SCALE = 0.8
+RAW_TAP_Y_SCALE = 1.0
 DEFAULT_CHECKPOINT = SONDE / "modele" / "v7_upd_300.pt"
 
 RULESET_ID = hashlib.sha256(b"supercell.160635013.x86_64").hexdigest()
@@ -112,7 +113,9 @@ class Probe:
 
     def request(self, command: str, *, tries: int = 3) -> dict:
         last: Exception | None = None
+        self.attempts: list[str] = []
         for _ in range(tries):
+            _t_try = time.monotonic()
             try:
                 with socket.create_connection((self.host, self.port), self.timeout) as sock:
                     sock.sendall(command.encode() + b"\n")
@@ -125,12 +128,15 @@ class Probe:
                 payload = json.loads(chunks)
             except Exception as error:
                 last = error
+                self.attempts.append(f"{command} {(time.monotonic() - _t_try) * 1000:.0f}ms {type(error).__name__}")
                 time.sleep(0.15)
                 continue
             if payload.get("ok"):
                 self.last_ok = time.monotonic()
+                self.attempts.append(f"{command} {(time.monotonic() - _t_try) * 1000:.0f}ms ok")
                 return payload
             last = BridgeError(str(payload.get("error")))
+            self.attempts.append(f"{command} {(time.monotonic() - _t_try) * 1000:.0f}ms refused: {str(payload.get('error'))[:60]}")
             time.sleep(0.15)
         raise BridgeError(f"{command}: {last}")
 
@@ -141,9 +147,13 @@ class Probe:
         """Capture atomique (ordinary + rich) identique a BattleEnvV1 sur Null's Royale.
         Retourne (ordinary_raw, RichTelemetrySnapshot | None). En cas d'echec transitoire
         de `observe-atomic`, bascule proprement sur `observe()` sans interrompre le match."""
+        self.atomic_attempts: list[str] = []
         try:
             from native_runner.rich_telemetry_adapter import bind_rich_telemetry
-            cap = self.request("observe-atomic", tries=3)
+            try:
+                cap = self.request("observe-atomic", tries=3)
+            finally:
+                self.atomic_attempts = list(getattr(self, "attempts", []))
             raw = cap.get("ordinary")
             rich = cap.get("rich")
             if isinstance(raw, dict) and isinstance(rich, dict) and raw.get("ok") and rich.get("ok"):
@@ -188,7 +198,7 @@ class Gate:
 
     def verify_start(self) -> dict:
         if not self.probe_path.is_file():
-            raise BridgeError(f"artefact de sonde absent : {self.probe_path}")
+            raise BridgeError(f"probe artifact missing: {self.probe_path}")
         local_sha = hashlib.sha256(self.probe_path.read_bytes()).hexdigest()
         payload = self.probe.request("attest", tries=1)["attestation"]
         status = self.probe.request("live-status", tries=1)
@@ -208,18 +218,18 @@ class Gate:
         if int(status.get("refusedCommands", 0)) != 0:
             problems.append(f"{status.get('refusedCommands')} commandes refusees")
         if problems:
-            message = "attestation de la nouvelle sonde : " + "; ".join(problems)
+            message = "new probe attestation: " + "; ".join(problems)
             if self.strict:
                 raise BridgeError(message)
-            print("ATTENTION " + message, flush=True)
+            print("WARNING " + message, flush=True)
         if status.get("active") is not True:
-            print("aucun combat engage : `active` sera exige des le debut du combat", flush=True)
+            print("no battle in progress: `active` will be required once the battle starts", flush=True)
         self.attestation = payload
         return {"probe_sha256_local": local_sha, "attestation": payload}
 
     def verify_tick(self, status: dict, require_active: bool = True) -> None:
         if int(status.get("refusedCommands", 0)) != 0:
-            raise BridgeError("la sonde a commence a refuser des commandes : coupure")
+            raise BridgeError("probe started refusing commands: stopping")
         if not require_active or status.get("active") is True:
             return
         try:
@@ -227,7 +237,7 @@ class Gate:
                 return
         except BridgeError:
             pass
-        raise BridgeError("sonde inactive (gestionnaire perdu) : coupure")
+        raise BridgeError("probe inactive (battle manager lost): stopping")
 
 
 # ---------------------------------------------------------------- geometrie ecran
@@ -246,12 +256,14 @@ class Geometry:
     arena_right: int = 860
     mirror_x: bool = False
     ui: dict[str, tuple[int, int]] = field(default_factory=lambda: {
-        "result_ok": (450, 1570),
+        "play_again": (310, 1652),
+        "result_ok": (590, 1652),
         "home_focus": (450, 900),
         "home_combat": (450, 1640),
         "reward_bubble": (190, 870),
         "reward_dismiss": (450, 1850),
-        "ability_1": (93, 1610),
+        "ability_1": (807, 1610),   # bouton de droite (seule capacite, ou la plus ancienne)
+        "ability_2": (93, 1610),    # bouton de gauche (deuxieme capacite)
     })
 
     @classmethod
@@ -291,16 +303,16 @@ class Geometry:
 
     def card_point(self, hand_index: int) -> tuple[int, int]:
         if not 0 <= hand_index <= 3:
-            raise BridgeError(f"emplacement de main hors 0..3 : {hand_index}")
+            raise BridgeError(f"hand slot outside 0..3: {hand_index}")
         return (self.hand_x0 + self.hand_dx * hand_index, self.hand_y)
 
     def ability_point(self, slot: int = 1) -> tuple[int, int]:
-        pt = self.ui.get(f"ability_{slot}") or self.ui.get("ability_1", (93, 1610))
+        pt = self.ui.get(f"ability_{slot}") or self.ui.get("ability_1", (807, 1610))
         return (int(pt[0]), int(pt[1]))
 
     def arena_point(self, col: int, row: int, owner: int) -> tuple[int, int]:
         if not (0 <= col < 18 and 0 <= row < 32):
-            raise BridgeError(f"case hors arene : col={col} row={row}")
+            raise BridgeError(f"cell outside arena: col={col} row={row}")
         # Prouve par capture + observe simultanes :
         # Camp 0 : x=14500 est a GAUCHE, x=3500 a DROITE, y=3000 en BAS -> col=17-col, row=31-row.
         # Camp 1 (rotation 180 deg) : x=3500 est a GAUCHE, x=14500 a DROITE, y=29000 en BAS -> col, row.
@@ -333,6 +345,26 @@ class Touch:
         self.last_play = 0.0
         self._shell_proc: subprocess.Popen | None = None
         self._cmd_seq: int = 0
+        self._raw_y_scale: float = self._detect_raw_y_scale()
+
+    def _detect_raw_y_scale(self) -> float:
+        if self.dry_run or not self.geometry.height:
+            return RAW_TAP_Y_SCALE
+        try:
+            out = subprocess.check_output(
+                [self.adb, "-s", self.serial, "shell", "getevent -lp /dev/input/event4"],
+                text=True, timeout=3, stderr=subprocess.DEVNULL,
+            )
+            for ln in out.splitlines():
+                if "ABS_MT_POSITION_Y" in ln:
+                    m = re.search(r"max\s+(\d+)", ln)
+                    if m:
+                        max_y = int(m.group(1))
+                        if max_y > 0:
+                            return max_y / float(self.geometry.height)
+        except Exception:
+            pass
+        return RAW_TAP_Y_SCALE
 
     def _ensure_shell(self) -> subprocess.Popen | None:
         if self.dry_run:
@@ -401,14 +433,9 @@ class Touch:
         self._adb_shell("input", "tap", str(x), str(y))
 
     def raw_tap(self, x: int, y: int) -> None:
-        """Tap par evenements bruts du tactile.
-
-        `input tap` passe par InputManager et reste muet sur l'ecran de resultat :
-        la il faut ecrire dans /dev/input. L'espace du peripherique est 900x1600
-        alors que l'ecran fait 2000 de haut, d'ou le facteur 0.8.
-        """
+        """Tap par evenements bruts du tactile (echelle auto-detectee depuis event4)."""
         self._adb_shell("su", "0", "sh", RAW_TAP_SCRIPT, str(int(x)),
-                        str(int(round(y * RAW_TAP_Y_SCALE))))
+                        str(int(round(y * self._raw_y_scale))))
 
     def swipe(self, x0: int, y0: int, x1: int, y1: int, duration_ms: int = 240) -> None:
         self._adb_shell("input", "swipe", str(x0), str(y0), str(x1), str(y1), str(duration_ms))
@@ -468,6 +495,20 @@ class PendingActionTracker:
         self.blocked_cells: dict[tuple[int, int], float] = {}
         self.confirmed_count: int = 0
         self.expired_count: int = 0
+        self.ability_blocked: dict[int, float] = {}
+
+    def block_ability(self, source_entity: int, *, seconds: float = 1.5, now: float | None = None) -> None:
+        """Le bouton de capacite vient d'etre touche : on ne le re-propose pas tant qu'il se resout."""
+        self.ability_blocked[int(source_entity)] = (time.monotonic() if now is None else now) + seconds
+
+    def is_ability_blocked(self, source_entity: int, *, now: float | None = None) -> bool:
+        exp = self.ability_blocked.get(int(source_entity))
+        if exp is None:
+            return False
+        if (time.monotonic() if now is None else now) >= exp:
+            del self.ability_blocked[int(source_entity)]
+            return False
+        return True
 
     def register(
         self,
@@ -579,6 +620,7 @@ class PendingActionTracker:
                     owner=p.owner,
                     kind=ActionKind.PLAY_CARD,
                     hand_slot=p.hand_slot,
+                    card_id=(int(p.card_id) if int(p.card_id or 0) > 0 else None),
                     target_kind=TargetKind.GRID,
                     target_grid=(p.col, p.row),
                 ),
@@ -848,6 +890,14 @@ def _tower_kind(item: dict) -> str | None:
         return "king"
     if kind == "tower-princess":
         return "princess_left" if int(item.get("x", 0)) < 9000 else "princess_right"
+    # Fallback for Null's Royale live-observer probe (which omits "kind" on objects)
+    if int(item.get("cardId", 0)) == -1 and int(item.get("objectIndex", 0)) == -1 and item.get("maxHp"):
+        x = int(item.get("x", 0))
+        y = int(item.get("y", 0))
+        if abs(x - 9000) <= 600 and (y <= 4500 or y >= 27500):
+            return "king"
+        if (abs(x - 3500) <= 600 or abs(x - 14500) <= 600) and (5000 <= y <= 8000 or 24000 <= y <= 27000):
+            return "princess_left" if x < 9000 else "princess_right"
     return None
 
 
@@ -870,7 +920,7 @@ def _owner_of(raw: dict, owner: int) -> dict:
     for player in raw["players"]:
         if int(player["owner"]) == owner:
             return player
-    raise BridgeError(f"camp {owner} absent de l'observation")
+    raise BridgeError(f"side {owner} missing from observation")
 
 
 def _battle_phase(elapsed_ms: int) -> str:
@@ -1291,7 +1341,7 @@ def build_observation(
                     ok = ok and any(any(row) for row in rows)
                 except Exception as error:
                     if MASK_DEBUG:
-                        print(f"masque refuse carte {h_cid}: {type(error).__name__} {error}", flush=True)
+                        print(f"mask refused card {h_cid}: {type(error).__name__} {error}", flush=True)
                     ok = False
             slots_ok.append(bool(ok))
         while len(slots_ok) < 4:
@@ -1358,6 +1408,8 @@ def build_observation(
                     getattr(ab, "available", False)
                     and getattr(ab, "source_entity", None) is not None
                     and float(getattr(ab, "elixir_cost", 0) or 0) <= effective_elixir
+                    and not (pending_tracker is not None
+                             and pending_tracker.is_ability_blocked(int(ab.source_entity)))
                 ):
                     local_ability_sources.append(int(ab.source_entity))
 
@@ -1544,20 +1596,127 @@ def execute_and_confirm_play(
 
 # ---------------------------------------------------------------- automatisation UI
 class MatchAutomator:
-    """Enchaine ecran de resultat -> accueil -> combat suivant avec garde gemmes."""
+    """Enchaine ecran de resultat -> recompenses -> combat suivant avec garde gemmes."""
 
-    def __init__(self, touch: Touch, geometry: Geometry, *, max_gem_restarts: int = 0) -> None:
+    def __init__(
+        self,
+        touch: Touch,
+        geometry: Geometry,
+        *,
+        max_gem_restarts: int = 0,
+        probe: Probe | None = None,
+        loss_limit: int = 3,
+    ) -> None:
         self.touch = touch
         self.geometry = geometry
         self.max_gem_restarts = max(0, int(max_gem_restarts))
+        # 0 = ne jamais s'arreter sur une serie de defaites (option "Stop apres 3 defaites" de l'app).
+        self.loss_limit = max(0, int(loss_limit))
+        self.probe = probe
         self.gem_restarts_used = 0
         self.consecutive_losses = 0
 
-    def dismiss_result_screen(self, *, delay_s: float = 3.0) -> None:
+    def _in_battle(self) -> bool:
+        """Vrai seulement pour un NOUVEAU combat en cours : joueurs presents, pas termine, et horloge qui avance
+        (l'ecran de resultat de la partie precedente garde encore les joueurs, il ne doit pas compter)."""
+        if self.probe is None:
+            return False
+        try:
+            raw = self.probe.observe()
+            if raw.get("ended") or not raw.get("players"):
+                return False
+            t0 = int(raw.get("tick") or 0)
+            time.sleep(0.6)
+            raw2 = self.probe.observe()
+            return (not raw2.get("ended")) and bool(raw2.get("players")) and int(raw2.get("tick") or 0) > t0
+        except Exception:
+            return False
+
+    def wait_new_battle(self, timeout_s: float) -> bool:
+        if self.probe is None:
+            return True
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            if self._in_battle():
+                return True
+            time.sleep(1.0)
+        return False
+
+    # ---- reconnaissance des boutons par la couleur (capture d'ecran ADB, lecture seule)
+    def _screen(self):
+        """Capture brute RGBA de l'ecran : (largeur, hauteur, octets) ou None."""
+        try:
+            r = subprocess.run([self.touch.adb, "-s", self.touch.serial, "exec-out", "screencap"],
+                               capture_output=True, timeout=8,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            data = r.stdout
+            if len(data) < 16:
+                return None
+            w = int.from_bytes(data[0:4], "little"); h = int.from_bytes(data[4:8], "little")
+            for hdr in (16, 12):
+                if len(data) - hdr >= w * h * 4:
+                    return w, h, memoryview(data)[hdr:hdr + w * h * 4]
+        except Exception:
+            pass
+        return None
+
+    @staticmethod
+    def _fraction(shot, box, test) -> float:
+        """Part des pixels de la zone box=(x0,y0,x1,y1) en fractions d'ecran qui passent test(r,g,b)."""
+        w, h, px = shot
+        x0, y0, x1, y1 = int(box[0] * w), int(box[1] * h), int(box[2] * w), int(box[3] * h)
+        hit = tot = 0
+        for y in range(y0, y1, 6):
+            row = y * w * 4
+            for x in range(x0, x1, 6):
+                i = row + x * 4
+                tot += 1
+                hit += bool(test(px[i], px[i + 1], px[i + 2]))
+        return hit / max(1, tot)
+
+    # bouton OK bleu centre (fin de combat classique / defi / Null's Royale, sans Rejouer)
+    OK_BOX = (0.40, 0.785, 0.60, 0.815)
+    # gros bouton jaune Combat (ecran du mode de jeu / defi / accueil)
+    COMBAT_BOX = (0.38, 0.79, 0.62, 0.835)
+
+    def _screen_kind(self) -> str:
+        shot = self._screen()
+        if shot is None:
+            return "?"
+        blue = self._fraction(shot, self.OK_BOX, lambda r, g, b: b > 200 and r < 140 and 120 < g < 215)
+        yellow = self._fraction(shot, self.COMBAT_BOX, lambda r, g, b: r > 225 and 150 < g < 215 and b < 70)
+        if yellow >= 0.35:
+            return "combat"
+        if blue >= 0.35:
+            return "ok"
+        return "?"
+
+    def _ok_then_combat(self, timeout_s: float = 30.0) -> bool:
+        """Sans bouton Rejouer : toucher OK, puis Combat sur l'ecran suivant. Ne touche rien d'autre,
+        pour ne jamais annuler une recherche d'adversaire deja lancee."""
+        w, h = self.geometry.width, self.geometry.height
+        okx, oky = self.geometry.ui.get("result_ok_center", (w // 2, int(round(h * 0.80))))
+        cx, cy = self.geometry.ui.get("home_combat", (w // 2, int(round(h * 0.811))))
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            if self._in_battle():
+                return True
+            kind = self._screen_kind()
+            if kind == "ok":
+                print(f"[AUTO-UI] OK button detected: tapping at ({okx}, {oky})", flush=True)
+                self.touch.raw_tap(okx, oky)
+                time.sleep(3.0)
+            elif kind == "combat":
+                print(f"[AUTO-UI] Battle button detected: tapping at ({cx}, {cy})", flush=True)
+                self.touch.raw_tap(cx, cy)
+                return True   # recherche d'adversaire lancee : wait_new_battle prend le relais
+            else:
+                time.sleep(1.5)
+        return False
+
+    def dismiss_result_screen(self, *, delay_s: float = 6.0) -> None:
+        print(f"[AUTO-UI] Waiting {delay_s:.1f}s for end-of-match animation...", flush=True)
         time.sleep(delay_s)
-        ok_x, ok_y = self.geometry.ui.get("result_ok", (450, 1425))
-        self.touch.raw_tap(ok_x, ok_y)
-        time.sleep(1.5)
 
     def start_next_match(self, *, last_won: bool | None) -> bool:
         if last_won is False:
@@ -1565,19 +1724,58 @@ class MatchAutomator:
         elif last_won is True:
             self.consecutive_losses = 0
 
-        if self.consecutive_losses >= 3:
+        if self.loss_limit and self.consecutive_losses >= self.loss_limit:
             if self.gem_restarts_used >= self.max_gem_restarts:
-                print("ARRET AUTOMATIQUE : 3 defaites consecutives, reprise a 100 gemmes non autorisee "
-                      f"(max_gem_restarts={self.max_gem_restarts})", flush=True)
+                print(f"AUTO STOP: {self.loss_limit} losses in a row "
+                      f"(stop option enabled, max_gem_restarts={self.max_gem_restarts})", flush=True)
                 return False
             self.gem_restarts_used += 1
             self.consecutive_losses = 0
 
-        # Recette UI validee (NOTES_INSTANCE.md) : focus zone vide puis swipe court sur Combat
-        fx, fy = self.geometry.ui.get("home_focus", (450, 900))
-        cx, cy = self.geometry.ui.get("home_combat", (450, 1622))
+        px, py = self.geometry.ui.get(
+            "play_again",
+            (int(round(self.geometry.width * 0.344)), int(round(self.geometry.height * 0.826))),
+        )
+        rx, ry = self.geometry.ui.get(
+            "reward_dismiss",
+            (self.geometry.width // 2, int(round(self.geometry.height * 0.925))),
+        )
+        fx, fy = self.geometry.ui.get("home_focus", (self.geometry.width // 2, self.geometry.height // 2))
+        cx, cy = self.geometry.ui.get(
+            "home_combat",
+            (self.geometry.width // 2, int(round(self.geometry.height * 0.811))),
+        )
+
+        # 1. Clic unique sur Rejouer une fois l'animation finie
+        print(f"[AUTO-UI] Tapping Play Again once at ({px}, {py})...", flush=True)
+        self.touch.raw_tap(px, py)
+        if self.probe is None:
+            return True
+
+        time.sleep(4.0)
+        if self._in_battle():
+            print("[AUTO-UI] Next match detected via probe!", flush=True)
+            return True
+
+        # 1b. Pas de Rejouer (combat classique, defi, Null's Royale) : OK puis Combat
+        if self._ok_then_combat():
+            return True
+
+        # 2. Si recompense / coffre ou retour accueil : fermer les popups puis cliquer Combat
+        print("[AUTO-UI] Not in battle yet — clearing rewards & tapping Combat...", flush=True)
+        for _ in range(3):
+            self.touch.raw_tap(rx, ry)
+            time.sleep(1.0)
+            if self._in_battle():
+                return True
+
+        self.touch.raw_tap(px, py)
+        time.sleep(3.0)
+        if self._in_battle():
+            return True
+
         self.touch.raw_tap(fx, fy)
-        time.sleep(0.4)
+        time.sleep(0.5)
         self.touch.raw_tap(cx, cy)
         return True
 
@@ -1612,6 +1810,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--loop-matches", type=int, default=1)
     parser.add_argument("--auto-ui", action="store_true")
     parser.add_argument("--max-gem-restarts", type=int, default=0)
+    parser.add_argument("--stop-after-losses", type=int, default=3,
+                        help="Arret apres N defaites consecutives (0 = jamais, joue toutes les parties demandees).")
     parser.add_argument("--allow-unknown-semantics", action="store_true")
     parser.add_argument("--artifact-dir", type=Path)
     parser.add_argument("--no-strict-gate", action="store_true")
@@ -1648,10 +1848,225 @@ def wait_for_battle(probe: Probe, gate: Gate, timeout: float = 3600.0) -> dict:
             if not fresh:
                 time.sleep(0.4)
                 continue
-            gate.verify_tick(probe.request("live-status", tries=1), require_active=True)
+            try:
+                gate.verify_tick(probe.request("live-status", tries=1), require_active=True)
+            except BridgeError as error:
+                if "refusing" in str(error):
+                    raise  # securite : une sonde qui refuse des commandes arrete tout
+                # gestionnaire en cours de revalidation au tout debut du combat : on reessaie
+                print(f"[probe] battle not confirmed yet ({error}), retrying...", flush=True)
+                time.sleep(0.5)
+                continue
             return raw
         time.sleep(0.4)
-    raise BridgeError("aucun combat lisible avant la fin du delai")
+    raise BridgeError("no readable battle before timeout")
+
+
+OVERLAY_FLAG = HERE / "overlay.flag"          # cree par l'appli (interrupteur "Show unit names")
+OVERLAY_BOARD = HERE / "overlay_board.json"   # lu par board_overlay.py
+
+
+_AB_MEMO: dict = {"tick": -1, "slots": {}}
+
+
+def _ability_buttons_visible(touch) -> tuple[bool, bool] | None:
+    """(bouton gauche visible, bouton droit visible) d'apres le badge d'elixir rose de chaque bouton."""
+    try:
+        r = subprocess.run([touch.adb, "-s", touch.serial, "exec-out", "screencap"], capture_output=True,
+                           timeout=4, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        data = r.stdout
+        w = int.from_bytes(data[0:4], "little"); h = int.from_bytes(data[4:8], "little")
+        hdr = next((k for k in (16, 12) if len(data) - k >= w * h * 4), None)
+        if hdr is None or w <= 0 or h <= 0:
+            return None
+        px = memoryview(data)[hdr:hdr + w * h * 4]
+
+        def pink(fx0, fy0, fx1, fy1) -> float:
+            n = m = 0
+            for y in range(int(fy0 * h), int(fy1 * h), 2):
+                for x in range(int(fx0 * w), int(fx1 * w), 2):
+                    i = (y * w + x) * 4
+                    rr, gg, bb = px[i], px[i + 1], px[i + 2]
+                    n += 1
+                    if rr > 170 and bb > 140 and gg < 110:
+                        m += 1
+            return m / max(1, n)
+        # badges calibres sur 900x2000 : gauche (20..80, 1530..1600), droite (730..790, 1530..1600)
+        return (pink(20 / 900, 0.765, 80 / 900, 0.80) > 0.08, pink(730 / 900, 0.765, 790 / 900, 0.80) > 0.08)
+    except Exception:
+        return None
+
+
+def _deck_ability_cards(raw: dict | None, owner: int, ability_specs: dict) -> list[int]:
+    """Cartes a capacite du deck, dans l'ordre du deck, lues par la sonde.
+
+    cardParameter & 0xF = forme de la carte (0 normale, 1 evolution, 2 heros). Les champions
+    (capacite qui n'est pas une capacite de heros) ont toujours leur bouton.
+    """
+    if not isinstance(raw, dict):
+        return []
+    hero_ab = {}
+    for aid, spec in (ability_specs or {}).items():
+        cid = getattr(spec, "source_card_id", None)
+        if cid is not None:
+            hero_ab[int(cid)] = "hero" in str(aid).lower()
+    out: list[int] = []
+    for pl in raw.get("players") or ():
+        if int(pl.get("owner", -1)) != int(owner):
+            continue
+        for e in sorted(pl.get("deck") or (), key=lambda d: int(d.get("deckSlot", 0))):
+            cid = int(e.get("cardId", 0))
+            if cid not in hero_ab:
+                continue
+            form = int(e.get("cardParameter") or 0) & 0xF
+            if (hero_ab[cid] and form == 2) or not hero_ab[cid]:
+                out.append(cid)
+    return out
+
+
+def _ability_button(obs, owner: int, source_entity, ability_specs: dict | None = None,
+                    touch=None, raw: dict | None = None) -> tuple[int, list]:
+    """Bouton a taper pour une capacite, d'apres l'ecran du jeu (et non l'ordre du modele).
+
+    Observe en jeu : le heros qui vient en premier dans le deck est TOUJOURS a gauche (2), meme seul ;
+    le second a droite (1) ; un deck a un seul heros l'a a droite. Deux capacites sur le terrain :
+    ordre du deck. Une seule, bouton pas encore connu : on regarde l'ecran (badge d'elixir) une fois.
+    Chaque carte garde ensuite son bouton jusqu'a la fin du match.
+    """
+    tick = int(getattr(obs, "tick", 0) or 0)
+    if tick < _AB_MEMO["tick"]:            # nouveau match
+        _AB_MEMO["slots"] = {}
+    _AB_MEMO["tick"] = tick
+    slots: dict = _AB_MEMO["slots"]
+    specs = ability_specs or {}
+    found: list[tuple[int, int | None]] = []   # (source, carte)
+    deck: tuple = ()
+    try:
+        me = next(pl for pl in obs.players if int(pl.owner) == int(owner))
+        deck = tuple(int(c) for c in (getattr(me, "deck", ()) or ()))
+        for ab in getattr(me, "ability_runtime_states", ()) or ():
+            sid = getattr(ab, "source_entity", None)
+            if sid is None or any(f[0] == int(sid) for f in found):
+                continue
+            spec = specs.get(getattr(ab, "ability_id", None))
+            card = getattr(spec, "source_card_id", None)
+            if card is None:
+                ent = next((e for e in getattr(obs, "entities", ()) or () if int(e.entity_id) == int(sid)), None)
+                card = getattr(ent, "card_id", None)
+            found.append((int(sid), int(card) if card is not None else None))
+    except Exception:
+        pass
+    info = [f"{sid}:{card}" for sid, card in found]
+    src_card = next((c for sid, c in found if source_entity is not None and sid == int(source_entity)), None)
+    # 1) La sonde connait les heros du deck : 1er du deck -> gauche (2), 2e -> droite (1), seul -> droite.
+    deck_ab = _deck_ability_cards(raw, owner, specs)
+    if src_card is not None and src_card in deck_ab:
+        info.append("deck:" + ",".join(str(c) for c in deck_ab))
+        if len(deck_ab) >= 2:
+            return (2 if deck_ab.index(src_card) == 0 else 1), info
+        return 1, info
+    if len(found) >= 2:
+        def deck_pos(item):
+            sid, card = item
+            return (deck.index(card) if card in deck else 99, sid)
+        ordered = sorted(found, key=deck_pos)
+        for i, (sid, card) in enumerate(ordered[:2]):
+            slots[card if card is not None else ("e", sid)] = 2 if i == 0 else 1   # 1er du deck -> gauche
+    if source_entity is None:
+        return 1, info
+    key = src_card if src_card is not None else ("e", int(source_entity))
+    if key not in slots and len(found) == 1 and touch is not None and not getattr(touch, "dry_run", False):
+        vis = _ability_buttons_visible(touch)
+        if vis is not None and vis[0] != vis[1]:
+            slots[key] = 2 if vis[0] else 1
+            info.append("screen:" + ("left" if vis[0] else "right"))
+    return int(slots.get(key, 1)), info
+
+
+# Cartes sorties apres la version des modeles : nom affiche dans l'overlay (le modele, lui, voit la carte proche).
+NEW_CARD_NAMES = {26000108: "BarbarianKing"}
+_UNNAMED_SEEN: set = set()
+
+
+def _write_overlay(obs: Any, owner: int, unknown_card_map: dict | None = None) -> None:
+    """Pour l'affichage des noms sur le terrain : unites visibles (nom, camp, position, PV).
+    Lecture seule, ecrit seulement si l'interrupteur est active."""
+    if not OVERLAY_FLAG.exists():
+        return
+    try:
+        import name_maps
+        units = []
+        for e in obs.entities:
+            kind = str(e.entity_kind or "").lower()
+            if "tower" in kind or "king" in kind or "projectile" in kind:
+                continue
+            if e.hitpoints is not None and e.hitpoints <= 0:
+                continue
+            x, y = e.position
+            name = name_maps.entity_unit_name(e) or name_maps.entity_card_name(e)  # None = cadre sans nom
+            if not name:
+                key = (getattr(e, "native_data_global_id", None), e.card_id)
+                if key not in _UNNAMED_SEEN:
+                    _UNNAMED_SEEN.add(key)
+                    print(f"[NAME?] unit without name: dataGlobalId={key[0]} cardId={key[1]} "
+                          f"kind={getattr(e, 'entity_kind', None)} enemy={e.owner is not None and int(e.owner) != owner}", flush=True)
+            if unknown_card_map and e.card_id is not None:
+                orig = next((k for k, v in unknown_card_map.items() if v == int(e.card_id)), None)
+                if orig is not None:
+                    name = NEW_CARD_NAMES.get(orig, name)
+            units.append({"id": int(e.entity_id), "name": name,
+                          "enemy": e.owner is not None and int(e.owner) != owner,
+                          "x": round(float(x)), "y": round(float(y)),
+                          "hp": e.hitpoints, "mhp": e.max_hitpoints})
+        tmp = OVERLAY_BOARD.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"t": time.time(), "tick": int(obs.tick), "tick_ms": TICK_MS,
+                                   "owner": owner, "units": units}), "utf-8")
+        os.replace(tmp, OVERLAY_BOARD)
+    except Exception:
+        pass  # l'affichage ne doit jamais gener l'IA
+
+
+def _defense_snapshot(obs: Any, owner: int) -> dict:
+    """Pour le rapport de defense : troupes ennemies dans ma moitie (et pres de mes tours), PV de mes tours."""
+    try:
+        def mine(y: float) -> bool:
+            return y < 16000 if owner == 0 else y > 16000
+        threats, near = 0, 0
+        lanes = [0, 0]
+        my_towers = [t for t in obs.towers if int(t.owner) == owner]
+        for e in obs.entities:
+            if e.owner is None or int(e.owner) == owner:
+                continue
+            if str(e.entity_kind) not in ("troop", "building") and "troop" not in str(e.entity_kind):
+                continue
+            if e.hitpoints is not None and e.hitpoints <= 0:
+                continue
+            x, y = e.position
+            if not mine(y):
+                continue
+            threats += 1
+            left = x < 9000 if owner == 0 else x >= 9000  # gauche/droite vues depuis MON ecran
+            lanes[0 if left else 1] += 1
+            if any(abs(x - t.position[0]) < 7000 and abs(y - t.position[1]) < 7000 for t in my_towers):
+                near += 1
+        hp = {}
+        for t in my_towers:
+            t_left = t.position[0] < 9000 if owner == 0 else t.position[0] >= 9000
+            key = "king" if t.tower_kind == "king" else ("left" if t_left else "right")
+            hp[key] = round(float(t.hitpoints or 0.0))
+        return {"threats": threats, "threats_near": near, "threat_lanes": lanes, "tower_hp": hp}
+    except Exception:
+        return {}
+
+
+def _diag(out: Path, message: str) -> None:
+    """Affiche une ligne de diagnostic ET la garde dans <dossier de la partie>/diagnostic.log."""
+    print(message, flush=True)
+    try:
+        with (out / "diagnostic.log").open("a", encoding="utf-8") as fp:
+            fp.write(time.strftime("%H:%M:%S") + " " + message + "\n")
+    except Exception:
+        pass
 
 
 def run_single_match(
@@ -1671,7 +2086,7 @@ def run_single_match(
     from native_runner.training.v4.policy_session import PolicySessionV4
 
     out.mkdir(parents=True, exist_ok=True)
-    print("en attente d'un combat...", flush=True)
+    print("waiting for a battle...", flush=True)
     raw = wait_for_battle(probe, gate)
 
     unknown_card_map: dict[int, int] = {}
@@ -1715,7 +2130,8 @@ def run_single_match(
     use_sample = use_hybrid or use_stochastic
     if getattr(loaded, "is_buttercup", False):
         from buttercup_adapter import ButtercupSession
-        session = ButtercupSession(loaded, owner=owner, sample=use_sample)
+        session = ButtercupSession(loaded, owner=owner, sample=use_sample,
+                                   gate=("sampled" if use_sample else "threshold"))  # hybride = tirage (comme avant 08h52)
     elif getattr(loaded, "is_cr_rl", False):
         from cr_rl_adapter import CrRlSession
         temp = float(getattr(args, "action_temp", 0.2)) if use_hybrid else 1.0
@@ -1752,9 +2168,19 @@ def run_single_match(
     rich_frames = 0
     total_frames = 0
 
+    timing = {"obs_ms": 0.0, "obs_fail": 0}
+
     def observe():
         nonlocal rich_frames, total_frames
         total_frames += 1
+        _t_obs = time.monotonic()
+        try:
+            return _observe_inner()
+        finally:
+            timing["obs_ms"] = (time.monotonic() - _t_obs) * 1000.0
+
+    def _observe_inner():
+        nonlocal rich_frames, total_frames
         if use_rich:
             payload, snap = probe.observe_atomic()
             if snap is not None:
@@ -1788,8 +2214,8 @@ def run_single_match(
         "async_play": not bool(getattr(args, "sync_confirm", False)),
         "deterministic": not use_sample,
     }, indent=2), "utf-8")
-    mode_tag = "observe seul" if args.observe_only else ("tap asynchrone" if not getattr(args, "sync_confirm", False) else "sync confirm")
-    print(f"IA = camp {owner} ({mode_tag}, rich={'ON' if rich_frames else 'OFF'})", flush=True)
+    mode_tag = "observe only" if args.observe_only else ("async tap" if not getattr(args, "sync_confirm", False) else "sync confirm")
+    print(f"AI side = {owner} ({mode_tag}, rich={'ON' if rich_frames else 'OFF'})", flush=True)
     print(f"DECK_ACTIVE = {json.dumps(list(decks[owner]))}", flush=True)
 
     decisions = plays = confirmed_plays = failed_plays = 0
@@ -1802,6 +2228,8 @@ def run_single_match(
     last_winner: int | None = None
     sync_confirm = bool(getattr(args, "sync_confirm", False))
     target_step_s = DECISION_TICKS * TICK_MS / 1000.0
+    decide_errors: dict[str, int] = {}
+    inactive_since: float | None = None  # sonde inactive depuis (tolerance de revalidation)
     with RotatingJsonlWriter(out / "decisions.jsonl") as log:
         while not ended:
             loop_t0 = time.monotonic()
@@ -1826,9 +2254,28 @@ def run_single_match(
                 ended = end_streak >= 3 and (max(crowns) >= 3 or end_streak >= 10)
                 continue
             # Verifie live-status toutes les 10 frames pour diviser par 2 les allers-retours TCP.
+            _t_ls = time.monotonic()
             if decisions % 10 == 0:
-                gate.verify_tick(probe.request("live-status"))
-            record: dict[str, Any] = {"tick": first.tick, "t": time.time()}
+                try:
+                    gate.verify_tick(probe.request("live-status"))
+                    inactive_since = None
+                except BridgeError as error:
+                    if "refusing" in str(error):
+                        raise  # securite : une sonde qui refuse des commandes arrete tout
+                    # sonde qui revalide sa partie (quelques secondes) : on ne coupe qu'apres 20 s
+                    if inactive_since is None:
+                        inactive_since = time.monotonic()
+                        _diag(out, f"[probe] inactive during battle ({error}): waiting")
+                    elif time.monotonic() - inactive_since > 20.0:
+                        raise
+            live_ms = (time.monotonic() - _t_ls) * 1000.0
+            record: dict[str, Any] = {"tick": first.tick, "t": time.time(),
+                                      "obs_ms": round(timing["obs_ms"], 1)}
+            if live_ms >= 50:
+                record["live_ms"] = round(live_ms, 1)
+            if timing["obs_fail"]:
+                record["obs_fail"] = timing["obs_fail"]
+                timing["obs_fail"] = 0
             if args.max_decisions and decisions >= args.max_decisions:
                 break
             wait_ms = args.min_play_interval_ms - (time.monotonic() - touch.last_play) * 1000
@@ -1851,11 +2298,42 @@ def run_single_match(
             try:
                 decision = session.decide(first, force_act=force_act)
             except Exception as decide_err:
-                print(f"[WARN] tick {first.tick}: unknown card/entity ignored ({decide_err})", flush=True)
+                msg = f"{type(decide_err).__name__}: {decide_err}"
+                _diag(out, f"[WARN] tick {first.tick}: decision skipped ({msg})")
+                if decide_errors.get(msg, 0) < 2:
+                    import traceback
+                    _diag(out, traceback.format_exc(limit=6))
+                decide_errors[msg] = decide_errors.get(msg, 0) + 1
+                log.write_record({"tick": first.tick, "t": time.time(), "error": msg[:300]})
                 last_decided_tick = first.tick
                 time.sleep(target_step_s)
                 continue
             last_decided_tick = first.tick
+            viz_payload = getattr(decision, "viz", None)
+            if isinstance(viz_payload, dict):
+                try:
+                    slots_out = []
+                    for s in viz_payload.get("slots", []):
+                        cname = s.get("card")
+                        if not cname:
+                            cid = s.get("card_id")
+                            spec = bundle.card_specs.get(int(cid)) if cid else None
+                            cname = spec.name if spec is not None else f"Slot {int(s.get('slot', 0)) + 1}"
+                        slots_out.append({
+                            "slot": int(s.get("slot", 0)),
+                            "card": str(cname),
+                            "prob": round(float(s.get("prob", 0.0)), 3),
+                            "playable": bool(s.get("playable", False)),
+                        })
+                    viz_out = {
+                        "act_prob": round(float(viz_payload.get("act_prob", 0.0)), 3),
+                        "chosen_slot": viz_payload.get("chosen_slot"),
+                        "elixir": round(float(me_now.elixir_exact or 0.0), 1),
+                        "slots": slots_out,
+                    }
+                    print(f"AI_VIZ = {json.dumps(viz_out)}", flush=True)
+                except Exception:
+                    pass
             if force_act:
                 record["force_act"] = True
                 full_elixir_since = None
@@ -1864,8 +2342,23 @@ def run_single_match(
             record["elixir"] = round(float(me_now.elixir_exact or 0.0), 2)
             record["effective_elixir"] = round(float(first.action_mask.reasons.get("effective_elixir", 0.0)), 2)
             record["pending"] = len(first.pending_actions)
+            record.update(_defense_snapshot(first, owner))
+            try:
+                _viz = getattr(decision, "viz", None) or {}
+                if _viz.get("act_prob") is not None:
+                    record["p_play"] = round(float(_viz["act_prob"]), 3)
+                if _viz.get("ability_prob") is not None:
+                    record["p_ability"] = round(float(_viz["ability_prob"]), 3)
+                if _viz.get("ability_prob_native") is not None:
+                    record["p_ability_native"] = round(float(_viz["ability_prob_native"]), 4)
+                for _k in ("ab_seen", "ab_legal", "ab_sources"):
+                    if _viz.get(_k) is not None:
+                        record[_k] = int(_viz[_k])
+            except Exception:
+                pass
             record["actions"] = []
             played_in_step = 0
+            _t_touch = time.monotonic()
             for action in decision.decoded.actions:
                 entry: dict[str, Any] = {"kind": str(action.kind)}
                 if action.hand_slot is not None:
@@ -1903,20 +2396,41 @@ def run_single_match(
                     if played_in_step > 0:
                         raw_delay_ms = int((getattr(action, "metadata", None) or {}).get("delay_ms") or 0)
                         time.sleep(max(0.06, min(0.25, raw_delay_ms / 1000.0)))
-                    t_rec = touch.activate_ability(source_entity=action.source_entity)
+                    ab_slot, ab_srcs = _ability_button(first, owner, action.source_entity, ability_specs, touch, first_raw)
+                    t_rec = touch.activate_ability(source_entity=action.source_entity,
+                                                   slot=max(1, min(2, ab_slot)))
+                    if action.source_entity is not None:
+                        pending_tracker.block_ability(int(action.source_entity))
+                    _diag(out, f"ABILITY used: source {action.source_entity} -> button {ab_slot} "
+                               f"({'right' if ab_slot == 1 else 'left'}) tapped at {t_rec.get('ability')} | abilities on board (source:card) {ab_srcs}")
                     entry["touches"] = t_rec
                     plays += 1
                     played_in_step += 1
                 record["actions"].append(entry)
+            if played_in_step:
+                record["touch_ms"] = round((time.monotonic() - _t_touch) * 1000.0, 1)
+            step_s = time.monotonic() - loop_t0
+            if step_s >= 1.0:
+                _diag(out, f"[SLOW] step {step_s:.1f}s | probe read {record['obs_ms']:.0f} ms | "
+                      f"live-status {live_ms:.0f} ms | decision {decision.inference_ms:.0f} ms | "
+                      f"touches {record.get('touch_ms', 0):.0f} ms")
             log.write_record(record)
             rem_s = target_step_s - (time.monotonic() - loop_t0)
             if rem_s > 0:
                 time.sleep(rem_s)
             try:
                 first_raw, first = observe()
-            except BridgeError:
+            except BridgeError as obs_err:
+                timing["obs_fail"] += 1
+                _diag(out, f"[SLOW] probe read failed after {timing['obs_ms']:.0f} ms: {obs_err}")
                 time.sleep(0.2)
                 continue
+            if timing["obs_ms"] >= 1000:
+                detail = list(getattr(probe, "atomic_attempts", []) or [])
+                if not use_rich or detail != getattr(probe, "attempts", []):
+                    detail += list(getattr(probe, "attempts", []) or [])
+                _diag(out, f"[SLOW] probe read {timing['obs_ms']:.0f} ms (tick {first.tick}): {' | '.join(detail)}")
+            _write_overlay(first, owner, unknown_card_map)
             ended = bool(first_raw.get("ended"))
             if ended and isinstance(first_raw.get("winner"), int):
                 last_winner = int(first_raw["winner"])
@@ -1943,6 +2457,13 @@ def run_single_match(
         "attestation_digest": identity["attestation"].get("attestation_digest"),
     }
     (out / "result.json").write_text(json.dumps(result, indent=2), "utf-8")
+    try:
+        from defense_report import write_report
+        text = write_report(out)
+        if text:
+            _diag(out, text)
+    except Exception as error:
+        print(f"[DEFENSE] report failed: {error}", flush=True)
     print(json.dumps(result), flush=True)
     return result
 
@@ -1954,11 +2475,14 @@ def run(args: argparse.Namespace) -> dict:
 
     if str(args.device).lower() == "auto":
         args.device = "cuda" if torch.cuda.is_available() else "cpu"
+    elif str(args.device).lower().startswith("cuda") and not torch.cuda.is_available():
+        print("[WARN] CUDA requested but PyTorch has no CUDA support -> falling back to cpu", flush=True)
+        args.device = "cpu"
 
     probe = Probe(args.host, args.port)
     gate = Gate(probe, Path(args.probe), args.libg_build_id, strict=not args.no_strict_gate)
     identity = gate.verify_start()
-    print(f"sonde attestee : {identity['attestation'].get('libg_build_id')} (device={args.device})", flush=True)
+    print(f"probe attested: {identity['attestation'].get('libg_build_id')} (device={args.device})", flush=True)
 
     from buttercup_adapter import is_buttercup_checkpoint, load_buttercup_checkpoint
     from cr_rl_adapter import is_cr_rl_checkpoint, load_cr_rl_checkpoint
@@ -1972,22 +2496,46 @@ def run(args: argparse.Namespace) -> dict:
     resolution = args.resolution or (None if args.observe_only else detect_resolution(args.adb, args.serial))
     geometry = Geometry.from_profile(args.geometry_profile, resolution, mirror_x=args.mirror_x)
     touch = Touch(args.adb, args.serial, geometry, dry_run=args.observe_only)
-    automator = MatchAutomator(touch, geometry, max_gem_restarts=args.max_gem_restarts)
+    automator = MatchAutomator(touch, geometry, max_gem_restarts=args.max_gem_restarts, probe=probe,
+                               loss_limit=getattr(args, "stop_after_losses", 3))
 
     results: list[dict] = []
     total_matches = max(1, int(args.loop_matches))
     base_dir = args.artifact_dir or (HERE / "runs" / time.strftime("%Y-%m-%d_%Hh%Mm%Ss"))
+    failures = 0
     try:
         for match_idx in range(total_matches):
             match_dir = base_dir if total_matches == 1 else (base_dir / f"match_{match_idx + 1:02d}")
-            res = run_single_match(
-                args, probe=probe, gate=gate, identity=identity,
-                loaded=loaded, bundle=bundle, geometry=geometry, touch=touch, out=match_dir,
-            )
+            print(f"MATCH {match_idx + 1}/{total_matches}", flush=True)
+            try:
+                res = run_single_match(
+                    args, probe=probe, gate=gate, identity=identity,
+                    loaded=loaded, bundle=bundle, geometry=geometry, touch=touch, out=match_dir,
+                )
+                failures = 0
+            except BridgeError as error:
+                # Une partie illisible (sonde coupee, ecran inattendu) ne doit pas arreter toute la serie.
+                failures += 1
+                print(f"MATCH {match_idx + 1} interrupted: {error}", flush=True)
+                if failures >= 3 or total_matches == 1:
+                    raise
+                res = {"terminated": False, "won": None, "error": str(error)}
             results.append(res)
             if match_idx + 1 < total_matches and args.auto_ui and not args.observe_only:
                 automator.dismiss_result_screen()
                 if not automator.start_next_match(last_won=res.get("won")):
+                    break
+                # Rejouer peut ne pas prendre (popup, animation, ami qui n'a pas encore accepte) : on retente.
+                started = automator.wait_new_battle(45.0)
+                for attempt in range(3):
+                    if started:
+                        break
+                    print(f"[AUTO-UI] No new battle, retry {attempt + 1}/3...", flush=True)
+                    automator.start_next_match(last_won=None)
+                    started = automator.wait_new_battle(60.0)
+                if not started:
+                    print("AUTO STOP: could not start a new battle after 4 tries "
+                          f"({match_idx + 1}/{total_matches} matches played)", flush=True)
                     break
     finally:
         touch.close()
@@ -2000,7 +2548,7 @@ def main(argv=None) -> int:
     try:
         run(args)
     except BridgeError as error:
-        print("ARRET :", error, file=sys.stderr, flush=True)
+        print("STOP:", error, file=sys.stderr, flush=True)
         return 2
     return 0
 

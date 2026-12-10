@@ -54,11 +54,11 @@ class ScreenGeometry:
         if owner not in (0, 1):
             raise ValueError("owner must be 0 or 1")
         # Le camp 1 voit le terrain retourne HAUT/BAS seulement : la gauche de l'ecran reste la gauche du monde.
-        # Mesure en vrai combat (23/11/2026, runs IA_CLASH_EN_LIGNE\parties\2026-11-23_14h52m38s_joue, IA camp 1) :
+        # Mesure en vrai combat (IA camp 1) :
         # avec l'ancienne rotation de 180 degres, Chevaucheur vise x=1 -> apparu a x=16500, Esprit / Golem vises
         # x=8 -> apparus a x=9500 (= 17 - x) : gauche/droite inverses.  Donc pas d'inversion de x ici.
-        # Le camp 0 voit le terrain avec la gauche et la droite echangees : mesure en vrai combat (25/11/2026,
-        # IA_CLASH_EN_LIGNE/parties/2026-11-25_bgeneral_en_ligne_1, IA camp 0) : 10 / 10 poses apparues en 17 - x
+        # Le camp 0 voit le terrain avec la gauche et la droite echangees : mesure en vrai combat
+        # (IA camp 0) : 10 / 10 poses apparues en 17 - x
         # (ex. vise 7 -> apparu 10500, vise 14 -> 3500) avec tx = world_x.  Donc inversion de x pour le camp 0.
         tx = (GRID_WIDTH * 1000 - world_x) / 1000 if owner == 0 else world_x / 1000
         ty = (GRID_HEIGHT * 1000 - 1 - world_y) / 1000 if owner == 1 else world_y / 1000

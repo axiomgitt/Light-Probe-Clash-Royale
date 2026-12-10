@@ -13,7 +13,7 @@ jeu original non modifié (`nr_16.635.1_release_951fe421.apk`, `1657dadc…`).
 
 | Pièce | Fichier | État |
 | --- | --- | --- |
-| Sonde lecture seule | `probe/cr_replay_probe.cpp` avec `-DCR_PROBE_LIVE_OBSERVER=1` → `C:\analyse_sonde\build\live_on\libcrprobe.so` (`f44e2bae…`) | compilée ; **jamais lancée en ligne** |
+| Sonde lecture seule | `probe/cr_replay_probe.cpp` avec `-DCR_PROBE_LIVE_OBSERVER=1` → `probe/out/libcrprobe.so` | compilée |
 | Injection | `native_runner/live/injection/inject_sonde.js` (Frida) | écrit, **jamais lancé** |
 | Boucle en direct | `native_runner/live/live_agent.py` | testée hors ligne sur IA=CLASH (touchers simulés) |
 | Touchers | `native_runner/live/touch.py` | positions **à vérifier** (étape 7.6) |

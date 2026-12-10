@@ -100,8 +100,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--adb", default=str(Path(__file__).resolve().parents[3] / "outils" / "adb" / "adb.exe"))
     parser.add_argument("--serial", default="127.0.0.1:16416")
-    parser.add_argument("--frida", default=r"C:\outils\frida-venv\Scripts\frida.exe")
-    parser.add_argument("--probe", type=Path, default=Path(r"C:\analyse_sonde\build\live_net\libcrprobe.so"))
+    parser.add_argument("--frida", default=str(Path(__file__).resolve().parents[3] / "outils" / "frida_env" / "Scripts" / "python.exe"))
+    parser.add_argument("--probe", type=Path, default=Path(__file__).resolve().parents[3] / "probe" / "out" / "libcrprobe.so")
     parser.add_argument("--port", type=int, default=26790)
     # 45 s : injecter pendant le chargement du jeu (12 s auparavant) l'a fait planter au retrait de Frida (23/11/2026).
     parser.add_argument("--wait-after-launch", type=float, default=45.0)

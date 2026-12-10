@@ -139,7 +139,7 @@ def _is_battle_observation(observation: Mapping[str, Any]) -> bool:
 
 
 # Forme EQUIPEE dans le descripteur de carte du deck (cardParameter), mesure hors ligne le 23/11/2026
-# (C:\analyse_sonde\scripts\bits_formes.py, 4 decks x 8 cartes, 32/32 coherents) :
+# (4 decks x 8 cartes, 32/32 coherents) :
 #   Evo equipee  -> bits 0x80 et 0x80000 ; Heros equipe -> bit 0x100000 et code de forme 2 ; sinon aucun des deux.
 # evolutionRuntime[].evolvable (observation riche) veut seulement dire « la carte POSSEDE une forme Evo » : ce n'est
 # pas la forme equipee (l'ancienne lecture marquait Mousquetaire et Esprit de glace evolutifs a tort).

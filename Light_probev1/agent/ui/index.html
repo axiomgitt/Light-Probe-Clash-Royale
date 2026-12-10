@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en" data-world="cr">
+<head>
+<meta charset="utf-8">
+<title>Light AI</title>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* Light AI launcher. Slate base; Clash = gold, Null's = neon violet. Fits one window: only logs/tables scroll.
+   Perf rules: no backdrop-filter, no infinite animations except the tiny LIVE pulse, updates patch nodes in place. */
+:root{color-scheme:dark;--bg:#0e1116;--side:#0a0c10;--rail:#07090c;--srf:#171b23;--srf2:#1e2430;--line:#252c39;--line2:#323b4c;--ink:#e8edf5;--sec:#c2cad8;--mut:#9aa4b6;--sub:#7d879a;--brand:#4f8cff;--ok:#3ee08f;--bad:#ff6b81;--warn:#ffcf6b;
+  --acc:#ffb020;--acc2:#3d8bff;--acc-soft:rgba(255,176,32,.12);--btn1:#ffd24a;--btn2:#ff9a1a;--btnb:#b85d00;--btn-ink:#2a1500;--glow:rgba(255,176,32,.45)}
+:root[data-world=nr]{--acc:#c45bff;--acc2:#ff4fd8;--acc-soft:rgba(196,91,255,.16);--btn1:#d977ff;--btn2:#8a2cff;--btnb:#4d128f;--btn-ink:#fff;--glow:rgba(196,91,255,.55)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:13px/1.5 Inter,"Segoe UI",system-ui,sans-serif;overflow:hidden;user-select:none}
+input{user-select:text}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.5}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.mono{font-family:"JetBrains Mono",Consolas,monospace}
+.heavy,h1,.nm,.kpi .v,.brand b,.play{font-family:"Lilita One","Segoe UI Black","Arial Black",sans-serif;font-weight:400}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#2a313f;border-radius:6px;border:2px solid transparent;background-clip:padding-box}::-webkit-scrollbar-track{background:transparent}
+.app{height:100vh;display:flex;background:radial-gradient(900px 420px at 60% -120px,color-mix(in srgb,var(--acc) 14%,transparent),transparent 70%),var(--bg)}
+/* worlds rail */
+.rail{width:74px;flex:none;background:var(--rail);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:4px}
+.rail h2{font-size:9px;letter-spacing:.14em;color:var(--sub);margin:0 0 8px;font-weight:800}
+.wbtn{position:relative;overflow:hidden;padding:0;width:50px;height:50px;border-radius:15px;border:2px solid var(--line2);background:#11151c;opacity:.42;filter:grayscale(1);transition:opacity .2s,filter .2s,border-color .2s,box-shadow .2s}
+.wbtn img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.wbtn .fb{font:20px "Lilita One","Segoe UI Black";color:var(--mut)}
+.wbtn[aria-pressed=true]{opacity:1;filter:none;border:3px solid var(--wc);box-shadow:0 0 22px color-mix(in srgb,var(--wc) 60%,transparent)}
+.wbtn:not([aria-pressed=true]):not(:disabled):hover{opacity:.8;filter:grayscale(.2)}
+.wlab{font-size:10px;color:var(--sub);text-align:center;line-height:1.2;margin-bottom:10px}
+.wlab.on{color:var(--ink);font-weight:700}
+.lock{margin-top:auto;font-size:9px;color:var(--sub);text-align:center;display:none;flex-direction:column;align-items:center;gap:3px}
+.running .lock{display:flex;color:var(--acc)}
+/* sidebar */
+.side{width:200px;flex:none;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px 10px;gap:3px}
+.brand{display:flex;gap:10px;align-items:center;padding:0 4px 12px}
+.logo{width:36px;height:36px;border-radius:50%;overflow:hidden;border:2px solid var(--acc);flex:none;background:#152a5c;transition:border-color .3s}
+.logo img{width:100%;height:100%;object-fit:cover;display:block}
+.brand b{font-size:20px;line-height:1.05;display:block}.brand b i{font-style:normal;color:var(--brand)}
+.brand small{font-size:10.5px;color:var(--mut)}
+.nav{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;border:0;background:none;color:var(--sec);text-align:left;width:100%;border-left:3px solid transparent;font-size:13px}
+.nav svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;flex:none}
+.nav:hover{background:#121721}
+.nav[aria-current=page]{background:var(--srf2);color:var(--ink);font-weight:700;border-left-color:var(--acc)}
+.sep{height:1px;background:var(--line);margin:10px 4px}
+.cap{font-size:10.5px;font-weight:800;color:var(--mut);padding:0 4px 4px;letter-spacing:.07em}
+.st{display:flex;justify-content:space-between;padding:3px 4px;font-size:12px;color:var(--sec)}
+.st b{font-weight:700}.st b.g{color:var(--ok)}.st b.y{color:var(--warn)}.st b.r{color:var(--bad)}
+.mini{margin-top:auto;background:var(--srf);border:1px solid var(--line);border-radius:10px;padding:9px 10px;display:flex;gap:9px;align-items:center}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--acc);flex:none}
+.running .mini .dot,.running .pill .dot{animation:pulse 1.2s steps(2,start) infinite}
+@keyframes pulse{50%{opacity:.25}}
+.mini b{font-size:12px;display:block}.mini small{font-size:10.5px;color:var(--mut)}
+/* main */
+.main{flex:1;display:flex;flex-direction:column;min-height:0}
+.top{height:48px;flex:none;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 18px}
+.crumb{color:var(--sub);font-size:13px}.crumb .w{color:var(--acc);font-weight:700}.crumb .p{color:var(--ink);font-weight:700}
+.chips{margin-left:auto;display:flex;gap:8px}
+.chip{padding:4px 11px;border-radius:7px;border:1px solid var(--line2);font-size:12px;color:var(--sec);background:none}
+.chip.ok{background:rgba(62,224,143,.1);border-color:rgba(62,224,143,.3);color:var(--ok);font-weight:700}
+.chip.live{background:rgba(255,107,129,.12);border-color:rgba(255,107,129,.5);color:var(--bad);font-weight:700}
+.chip.go{border:0;background:linear-gradient(180deg,var(--btn1),var(--btn2));color:var(--btn-ink);font-weight:800;box-shadow:0 3px 0 var(--btnb)}
+.running .chip.go{background:linear-gradient(180deg,#ff6b81,#d6284a);color:#fff;box-shadow:0 3px 0 #7a1024}
+.view{flex:1;min-height:0;overflow:hidden;padding:14px 18px 16px;display:flex;flex-direction:column;gap:12px}
+.page{display:none;flex:1;min-height:0;flex-direction:column;gap:12px}.page.on{display:flex}
+.page>*{flex:none}.page>.fill{flex:1 1 0;min-height:80px;overflow:auto}
+/* hero */
+.hero{position:relative;height:clamp(186px,30vh,300px);border-radius:14px;overflow:hidden;border:1px solid var(--line);box-shadow:0 18px 50px -22px var(--glow);background:linear-gradient(120deg,#0a2a86,#7c0b24)}
+:root[data-world=nr] .hero{background:linear-gradient(120deg,#0e2470,#3a1070)}
+.hero .bgimg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 28%;transition:opacity .45s}
+:root[data-world=cr] .bgimg.nr,:root[data-world=nr] .bgimg.cr{opacity:0}
+.hero .fade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(10,12,16,.96) 0%,rgba(10,12,16,.82) 30%,rgba(10,12,16,.25) 58%,rgba(10,12,16,0) 72%),linear-gradient(0deg,rgba(10,12,16,.7),transparent 38%)}
+.hero .flash{position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,color-mix(in srgb,var(--acc) 60%,#fff) 50%,transparent 70%);opacity:0;pointer-events:none;mix-blend-mode:screen}
+.hero.swp .flash{animation:flash .7s ease-out}@keyframes flash{0%{opacity:.85}100%{opacity:0}}
+.hero .txt{position:absolute;left:24px;top:18px;width:min(520px,55%)}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:4px 11px;border-radius:6px;background:color-mix(in srgb,var(--acc) 18%,rgba(0,0,0,.45));border:1px solid color-mix(in srgb,var(--acc) 45%,transparent);color:var(--acc);font-size:11px;font-weight:800;letter-spacing:.03em}
+.running .pill{color:var(--bad);border-color:rgba(255,107,129,.5);background:rgba(60,10,20,.6)}
+.pill .dot{background:currentColor;width:7px;height:7px}
+.hero h1{margin:8px 0 6px;font-size:clamp(34px,4.2vw,52px);line-height:1;text-shadow:0 4px 0 rgba(0,0,0,.45),0 0 40px var(--glow)}
+.hero p{margin:0;color:var(--sec);font-size:12.5px}
+.hero p b{color:var(--ink);font-weight:700}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.tags span{padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.08);font-size:11px;color:var(--sec)}
+.elapsed{position:absolute;right:18px;top:14px;text-align:right;color:var(--sec);font-size:10px;font-weight:800;letter-spacing:.08em;text-shadow:0 1px 3px #000}
+.elapsed b{display:block;font:700 17px "JetBrains Mono",Consolas;color:#fff;letter-spacing:0}
+.card-go{position:absolute;right:14px;bottom:14px;width:280px;background:rgba(8,10,14,.9);border:1px solid color-mix(in srgb,var(--acc) 55%,transparent);border-radius:14px;padding:12px 14px;display:grid;grid-template-columns:52px minmax(0,1fr);gap:6px 12px;align-items:center}
+.emb{grid-row:span 2;width:52px;height:52px;border-radius:14px;overflow:hidden;border:2px solid var(--acc);box-shadow:0 6px 24px var(--glow);background:#11151c}
+.emb img{width:100%;height:100%;object-fit:cover;display:block}
+.nmrow{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.tm{font-size:11.5px;font-weight:700;color:var(--sec)}.running .tm{color:#fff}
+.nm{font-size:20px;line-height:1.1;color:var(--acc);text-shadow:0 2px 0 rgba(0,0,0,.5)}
+.ln{font-size:11.5px;color:var(--sec);display:flex;gap:7px;align-items:center}
+.ln .dot{background:var(--ok)}.ln.off .dot{background:var(--warn)}
+.play{grid-column:1/-1;position:relative;overflow:hidden;height:52px;border:0;border-radius:12px;background:linear-gradient(180deg,var(--btn1),var(--btn2));color:var(--btn-ink);font-size:27px;line-height:1;letter-spacing:.06em;text-shadow:0 2px 0 rgba(0,0,0,.25);box-shadow:0 5px 0 var(--btnb),0 10px 26px var(--glow),inset 0 2px 0 rgba(255,255,255,.5);transition:transform .08s,box-shadow .08s;margin-top:4px}
+.play::after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.45),transparent);transform:skewX(-20deg)}
+.play:hover::after{animation:shine .7s ease-out}@keyframes shine{from{left:-60%}to{left:130%}}
+.play:hover{transform:translateY(-1px)}.play:active{transform:translateY(4px);box-shadow:0 1px 0 var(--btnb),0 6px 18px var(--glow),inset 0 2px 0 rgba(255,255,255,.5)}
+.play small{font:800 11px Inter;opacity:.7;letter-spacing:0;margin-left:8px;vertical-align:middle}
+.running .play{background:linear-gradient(180deg,#ff6b81,#d6284a);color:#fff;box-shadow:0 5px 0 #7a1024,0 10px 26px rgba(255,61,90,.45),inset 0 2px 0 rgba(255,255,255,.4)}
+.starting .play{filter:saturate(.6) brightness(.9)}
+/* boxes */
+.grid2{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(280px,1fr);gap:12px}
+.col{display:flex;flex-direction:column;gap:12px}
+.g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.box{background:linear-gradient(180deg,color-mix(in srgb,var(--acc) 5%,var(--srf)),var(--srf) 60%);border:1px solid var(--line);border-radius:12px;padding:11px 14px}
+.box h3{margin:0 0 8px;font-size:13.5px;font-weight:800;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.kpi small{font-size:11px;color:var(--mut)}
+.kpi .v{font-size:25px;line-height:1.05;margin-top:2px}
+.kpi .s{font-size:11px;color:var(--sub);margin-top:2px}
+.bar{height:5px;border-radius:3px;background:#262d3a;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--acc2),var(--acc));transition:width .4s}
+label.f{display:block;font-size:11.5px;color:var(--mut);margin-bottom:8px}
+select,input[type=number],input[type=text]{width:100%;margin-top:3px;padding:6px 9px;background:#0f1319;border:1px solid var(--line2);border-radius:7px;font-size:12.5px;outline:none}
+select:focus,input:focus{border-color:var(--acc)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tg{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:12.5px;font-weight:700}
+.tg small{display:block;font-weight:400;color:var(--sub);font-size:11px}
+.sw{width:40px;height:22px;border-radius:11px;border:0;background:#2a313f;position:relative;flex:none;transition:background .2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#c2cad8;transition:left .2s}
+.sw[aria-checked=true]{background:var(--acc)}.sw[aria-checked=true]::after{left:21px;background:#fff}
+.deck{font-size:11.5px;margin:-2px 0 8px;color:var(--acc)}.deck.ok{color:var(--ok)}.deck.bad{color:var(--bad)}.deck.mut{color:var(--sub)}
+.btn{padding:7px 14px;border-radius:8px;border:1px solid var(--line2);background:var(--srf2);font-weight:700;font-size:12.5px}
+.btn:hover:not(:disabled){border-color:var(--acc)}
+.btn.acc{background:linear-gradient(180deg,var(--btn1),var(--btn2));border:0;color:var(--btn-ink);box-shadow:0 3px 0 var(--btnb)}
+.btn.wide{width:100%;margin-top:8px}
+.note{font-size:11px;color:var(--sub);font-weight:400}
+/* neural */
+.nhd{display:flex;align-items:center;gap:8px}
+.badge{font:700 10.5px "JetBrains Mono",Consolas;background:#1b212c;color:var(--sub);padding:1px 7px;border-radius:4px}
+.badge.on{background:var(--acc-soft);color:var(--acc)}
+.actw{margin-left:auto;font:700 11px "JetBrains Mono",Consolas;color:var(--acc)}
+.slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.slot{background:#090b0f;border:1px solid var(--line);border-radius:9px;padding:7px 9px;transition:border-color .2s,box-shadow .2s}
+.slot.chosen{border-color:var(--acc);box-shadow:0 0 16px -4px var(--glow)}
+.slot.dim{opacity:.55}
+.slot .sn{display:flex;justify-content:space-between;font-size:11.5px;font-weight:700}
+.slot .sn span:last-child{font-family:"JetBrains Mono",Consolas;color:var(--acc)}
+.slot .bar{margin-top:5px}
+.elx{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:11px;color:var(--mut)}
+.elx .bar{flex:1;margin:0}.elx .bar i{background:linear-gradient(90deg,#b44bff,#ff4fd8)}
+/* log */
+.log{background:#090b0f;border:1px solid var(--line);border-radius:12px;font-size:12px;color:var(--mut);display:flex;flex-direction:column;overflow:hidden}
+.log .hd{display:flex;align-items:center;gap:8px;padding:7px 14px;border-bottom:1px solid var(--line);font:800 13px Inter;color:var(--ink);flex:none}
+.log .hd .badge{margin-right:auto}
+.log .hd button{background:none;border:0;color:var(--mut);font-size:11.5px;font-weight:600}
+.log .hd button:hover{color:var(--ink)}
+.log ol{flex:1;min-height:0;overflow:auto;list-style:none;margin:0;padding:6px 14px;line-height:1.6;font-family:"JetBrains Mono",Consolas,monospace;font-size:11.5px;user-select:text}
+.log li{white-space:pre-wrap;word-break:break-word}
+.log .t{color:#566074;margin-right:8px}.log .ok{color:var(--acc)}.log .win{color:var(--ok)}.log .w{color:var(--warn)}.log .err{color:var(--bad)}.log .play{color:var(--ink)}.log .sys{color:var(--sub)}
+/* pages */
+.ph{display:flex;justify-content:space-between;align-items:flex-end;gap:16px}
+.ph h1{margin:0;font-size:30px;line-height:1.05}.ph p{margin:2px 0 0;color:var(--mut)}
+.bc.on{border-color:var(--acc)}
+.bc .tag{font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:5px;background:#232a36;color:var(--mut)}
+.bc.on .tag{background:var(--acc-soft);color:var(--acc)}
+.bc .m{font-size:11px;color:var(--sub);margin:0 0 4px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{position:sticky;top:0;background:var(--srf);z-index:1;text-align:left;font-size:11px;color:var(--mut);font-weight:700;padding:8px 12px;border-bottom:1px solid var(--line)}
+td{padding:7px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+td.r,th.r{text-align:right}
+tr.on td{background:var(--srf2)}
+.res{font-weight:800;font-size:11px;padding:2px 8px;border-radius:5px}
+.res.v{background:rgba(62,224,143,.12);color:var(--ok)}.res.d{background:rgba(255,107,129,.12);color:var(--bad)}.res.n{background:#232a36;color:var(--mut)}
+.res.use{background:var(--acc-soft);color:var(--acc)}
+.seg{display:inline-flex;background:#0f1319;border:1px solid var(--line2);border-radius:8px;padding:2px;flex:none}
+.seg button{border:0;background:none;padding:4px 11px;border-radius:6px;color:var(--mut);font-weight:700;font-size:12px}
+.seg button[aria-pressed=true]{background:var(--srf2);color:var(--ink);box-shadow:inset 0 -2px 0 var(--acc)}
+.empty{text-align:center;padding:36px 20px;color:var(--mut)}
+.empty b{display:block;color:var(--ink);font-size:15px;margin-bottom:4px}
+.cmp{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr) 70px minmax(0,150px);gap:5px 14px;align-items:center;font-size:12.5px;max-height:120px;overflow:auto}
+.cmp .bar{margin:0}
+.sgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}
+.sgrid .col{gap:12px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(20px);background:#1e2430;border:1px solid var(--line2);border-radius:9px;padding:8px 16px;font-size:12.5px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:9}
+.toast.on{opacity:1;transform:translateX(-50%)}
+@media(max-width:1180px){.g3,.sgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.card-go{width:250px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <nav class="rail" aria-label="Worlds">
+    <h2>WORLDS</h2>
+    <button class="wbtn" id="w-cr" style="--wc:#ffb020" aria-pressed="true" title="Clash Royale (Ctrl+1)"><span class="fb">C</span><img src="assets/world_cr.png" alt="" onerror="this.remove()"></button>
+    <div class="wlab on" id="l-cr">Clash<br>Ctrl+1</div>
+    <button class="wbtn" id="w-nr" style="--wc:#c45bff" aria-pressed="false" title="Null's Royale (Ctrl+2)"><span class="fb">N</span><img src="assets/world_nulls.png" alt="" onerror="this.remove()"></button>
+    <div class="wlab" id="l-nr">Null's<br>Ctrl+2</div>
+    <div class="lock" title="World locked while a session is running"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Locked</div>
+  </nav>
+  <aside class="side">
+    <div class="brand"><div class="logo"><img src="assets/light_logo.jpg" alt=""></div><div><b>Light <i>AI</i></b><small id="sideworld">World · Clash Royale</small></div></div>
+    <button class="nav" data-p="play"><svg viewBox="0 0 24 24"><path d="M7 4l12 8-12 8V4z"/></svg>Play</button>
+    <button class="nav" data-p="models"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>Models &amp; Bridges</button>
+    <button class="nav" data-p="history"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Match history</button>
+    <button class="nav" data-p="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Setup &amp; settings</button>
+    <div class="sep"></div>
+    <div class="cap">SYSTEM STATUS</div>
+    <div class="st">AI model<b id="s-ai">…</b></div>
+    <div class="st">MuMu<b id="s-adb">…</b></div>
+    <div class="st"><span id="probe-n">Probe CR</span><b id="s-probe">…</b></div>
+    <div class="mini"><span class="dot"></span><div style="flex:1"><b id="mini-t">Idle — Ready</b><small id="mini-s">0 games · 0W 0L</small></div><span class="mono note">F5</span></div>
+  </aside>
+  <main class="main">
+    <div class="top">
+      <div class="crumb">Light AI &nbsp;/&nbsp; <span class="w" id="cw">Clash Royale</span> &nbsp;/&nbsp; <span class="p" id="cp">Play</span></div>
+      <div class="chips"><button class="chip" data-p="settings" id="cfgchip">auto · Hybrid</button><span class="chip ok" id="topst">● Ready</span><button class="chip go" id="topgo">▶ Start AI</button></div>
+    </div>
+    <div class="view">
+      <!-- PLAY -->
+      <section class="page" id="pg-play">
+        <div class="hero" id="hero">
+          <img class="bgimg cr" src="assets/bg_cr.jpg" alt="" onerror="this.remove()"><img class="bgimg nr" src="assets/bg_nulls.jpg" alt="" onerror="this.remove()">
+          <div class="fade"></div><div class="flash"></div>
+          <div class="txt"><span class="pill"><span class="dot"></span><span id="pill">IDLE · CLASH ROYALE</span></span>
+            <h1 id="htitle">Ready to play</h1>
+            <p><b id="hsub">Local friendly battle · ADB taps only</b><br><span id="hmodel">—</span><br><span id="hhist" class="note"></span></p>
+            <div class="tags"><span id="tag-adb">ADB 127.0.0.1:16384</span><span id="tag-port">Probe port 26789</span><span>Read-only ✓</span></div></div>
+          <div class="card-go"><div class="emb"><img id="emb" src="assets/world_cr.png" alt=""></div>
+            <div class="nmrow"><span class="nm" id="cname">Clash Royale</span><span class="tm mono" id="elapsed" title="Session time">0m 00s</span></div>
+            <div class="ln" id="cln"><span class="dot"></span><span id="clntx">Probe CR · checking…</span></div>
+            <button class="play" id="go">PLAY<small>F5</small></button></div>
+        </div>
+        <div class="grid2 fill" style="overflow:visible">
+          <div class="col" style="min-height:0">
+            <div class="g4">
+              <div class="box kpi"><small>Confirmed plays</small><div class="v" id="k-plays">0</div><div class="s">Current session</div></div>
+              <div class="box kpi"><small>Games played</small><div class="v" id="k-games">0</div><div class="s" id="k-games-s">0W · 0L</div></div>
+              <div class="box kpi"><small>Win rate</small><div class="v" id="k-wr" style="color:var(--acc)">—</div><div class="bar"><i id="k-wr-bar" style="width:0"></i></div></div>
+              <div class="box kpi"><small>Current streak</small><div class="v" id="k-streak">None</div><div class="s" id="k-best">Best: 0W</div></div>
+            </div>
+            <div class="box">
+              <h3 class="nhd">Neural decision <span class="badge" id="n-badge">Waiting for match</span><span class="actw" id="n-act">ACT 0% · WAIT 100%</span></h3>
+              <div class="slots" id="slots"></div>
+              <div class="elx">Elixir<div class="bar"><i id="n-elx" style="width:0"></i></div><span class="mono" id="n-elx-v">0.0</span></div>
+            </div>
+            <div class="log" id="log" style="flex:1 1 0;min-height:70px"><div class="hd">Session activity <span class="badge" id="logn">0</span><button id="copy">Copy</button><button id="clr">Clear</button></div><ol id="logl"></ol></div>
+          </div>
+          <div class="box" id="cfgbox" style="display:flex;flex-direction:column"><h3>Configuration <span class="note" id="cfg-for">saved for Clash Royale</span></h3>
+            <div class="two"><label class="f">Bridge<select id="sel-bridge"></select></label><label class="f">Expected deck<select id="sel-deck"></select></label></div>
+            <label class="f">Model (.pt)<select id="sel-model"></select></label>
+            <div class="deck" id="deck">✓ Trained deck: —</div>
+            <div class="tg"><span>Auto-play (next match)</span><button class="sw" role="switch" data-sw="auto" aria-checked="true" aria-label="Auto-play"></button></div>
+            <div class="tg"><span>Show unit names on board</span><button class="sw" role="switch" data-sw="overlay" aria-checked="false" aria-label="Show unit names on board"></button></div>
+            <div class="tg"><span>Matches to play</span><input type="number" min="1" max="9999" data-num="matches" style="width:78px;margin:0" aria-label="Matches to play"></div>
+            <button class="btn wide" id="prep" style="margin-top:auto">⚡ Prepare probe (MuMu)</button>
+          </div>
+        </div>
+      </section>
+      <!-- MODELS -->
+      <section class="page" id="pg-models">
+        <div class="ph"><div><h1>Models &amp; Bridges</h1><p>Bridges connect Light AI to the game. Models are the trained policies (.pt) a bridge runs.</p></div>
+          <div style="display:flex;gap:8px"><button class="btn" id="m-refresh">↻ Refresh</button><button class="btn" id="m-open">Open folder</button><button class="btn acc" id="m-import">+ Import model</button></div></div>
+        <div class="g3" id="bridges"></div>
+        <div class="box fill" style="padding:0"><table><thead><tr><th>Model</th><th>Bridge</th><th>Trained deck</th><th class="r">Size</th><th>Record</th><th class="r"></th></tr></thead><tbody id="mtable"></tbody></table></div>
+      </section>
+      <!-- HISTORY -->
+      <section class="page" id="pg-history">
+        <div class="ph"><div><h1>Match history</h1><p>Every match played on <b style="color:var(--acc)" id="h-world">Clash Royale</b> from this machine.</p></div>
+          <div style="display:flex;gap:8px;align-items:center"><div class="seg" id="hfilter"><button data-f="all" aria-pressed="true">All</button><button data-f="w" aria-pressed="false">Wins</button><button data-f="l" aria-pressed="false">Losses</button></div><button class="btn" id="h-open">Open runs</button><button class="btn" id="h-refresh">↻</button></div></div>
+        <div class="g4"><div class="box kpi"><small>Record</small><div class="v" id="h-rec">—</div></div><div class="box kpi"><small>Win rate</small><div class="v" id="h-wr" style="color:var(--acc)">—</div></div><div class="box kpi"><small>Total games</small><div class="v" id="h-tot">0</div></div><div class="box kpi"><small>Best streak</small><div class="v" id="h-best">—</div></div></div>
+        <div class="box" id="h-cmpbox"><div class="cap" style="padding:0 0 8px">MODEL COMPARISON</div><div class="cmp" id="h-cmp"></div></div>
+        <div class="box fill" style="padding:0" id="h-table"></div>
+      </section>
+      <!-- SETTINGS -->
+      <section class="page" id="pg-settings">
+        <div class="ph"><div><h1>Setup &amp; settings</h1><p>Emulator connection, probe, AI runtime and session limits.</p></div></div>
+        <div class="sgrid fill" style="overflow:auto">
+          <div class="col">
+            <div class="box"><h3>Emulator · MuMu <span class="note" id="set-adb">…</span></h3>
+              <label class="f">ADB address<input type="text" class="mono" data-txt="adb"></label>
+              <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="prep2">⚡ Prepare probe</button><button class="btn" id="testadb">Test connection</button></div></div>
+            <div class="box"><h3>AI runtime</h3>
+              <div class="tg"><span>Inference device<small>Auto picks CUDA when available</small></span><div class="seg" data-segk="dev"><button data-v="auto">Auto</button><button data-v="cuda">CUDA</button><button data-v="cpu">CPU</button></div></div>
+              <div class="tg"><span>Sampling mode<small>How the policy chooses actions</small></span></div>
+              <div class="seg" data-segk="mode" style="margin-bottom:4px"><button data-v="Hybrid">Hybrid</button><button data-v="Deterministic">Deterministic</button><button data-v="Stochastic">Stochastic</button></div></div>
+          </div>
+          <div class="col">
+            <div class="box"><h3><span id="set-probe-n">Probe CR</span> <span class="note" id="set-probe">…</span></h3>
+              <label class="f">Forwarded port<input type="number" class="mono" data-num="port"></label>
+              <div class="tg"><span>Verify read-only attestation<small>Required before every start</small></span><button class="sw" role="switch" data-sw="attest"></button></div>
+              <div class="tg"><span>Prepare probe on start<small>Skip the manual Prepare step</small></span><button class="sw" role="switch" data-sw="prep"></button></div>
+              <div class="tg"><span>Rich observation (v3)<small>Full spatial + elixir telemetry</small></span><button class="sw" role="switch" data-sw="rich"></button></div>
+              <div class="tg"><span>Safe mode (unknown cards)<small>Allow --allow-unknown-semantics</small></span><button class="sw" role="switch" data-sw="safe"></button></div></div>
+          </div>
+          <div class="col">
+            <div class="box"><h3>Session</h3>
+              <div class="tg" style="border-top:0"><span>Stop after (matches)<small>Ends the session automatically</small></span><input type="number" min="1" max="9999" data-num="matches" style="width:78px;margin:0"></div>
+              <div class="tg"><span>Auto-play (click Play Again)<small>Taps OK &amp; Battle between matches</small></span><button class="sw" role="switch" data-sw="auto"></button></div>
+              <div class="tg"><span>Stop on 3-loss streak<small>Safety brake after 3 losses in a row</small></span><button class="sw" role="switch" data-sw="stop3"></button></div>
+              <div class="tg"><span>Keep window on top<small>Pin Light AI above MuMu</small></span><button class="sw" role="switch" data-sw="top"></button></div>
+              <div class="tg"><span>Sound on match end<small>Notification after a game</small></span><button class="sw" role="switch" data-sw="sound"></button></div></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(()=>{
+const W={cr:{name:"Clash Royale",probe:"Probe CR",sub:"Local friendly battle · ADB taps only",logo:"assets/world_cr.png"},
+         nr:{name:"Null's Royale",probe:"Probe Nulls",sub:"Private test server · Null's probe",logo:"assets/world_nulls.png"}};
+const S={page:"play",world:"cr",cfg:{},models:[],filtered:[],selected:null,running:false,starting:false,lastLog:0,logCount:0,hist:null,hfilter:"all",timer:null};
+const $=id=>document.getElementById(id);
+const root=document.documentElement;
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmtT=s=>Math.floor(s/60)+"m "+String(s%60).padStart(2,"0")+"s";
+let api=null;
+/* every call to Python goes through call(): an error shows a toast, never breaks the page */
+async function call(name,...args){if(!api||typeof api[name]!=="function")return null;
+  try{return await api[name](...args)}catch(e){console.error(name,e);toast("Action failed ("+name+") — see the log");return null}}
+window.addEventListener("error",e=>{console.error(e.error||e.message)});
+window.addEventListener("unhandledrejection",e=>{e.preventDefault();console.error(e.reason)});
+function toast(t){const e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("on"),1800)}
+function setText(id,t){const e=$(id);if(e&&e.textContent!==t)e.textContent=t}
+
+/* ---------- static parts ---------- */
+function slotsInit(){$("slots").innerHTML=[0,1,2,3].map(i=>`<div class="slot dim" id="sl${i}"><div class="sn"><span id="sl${i}n">Slot ${i+1}</span><span id="sl${i}p">0%</span></div><div class="bar"><i id="sl${i}b" style="width:0"></i></div></div>`).join("")}
+function fillSelect(sel,vals,cur,lab){sel.innerHTML=vals.map(v=>`<option value="${esc(v)}" ${v===cur?"selected":""}>${esc(lab?lab(v):v)}</option>`).join("")}
+function modelLabel(n){const m=S.models.find(x=>x.name===n);return m?`${m.tag} · ${m.name} (${m.mb} MB)`:n}
+function renderModelSelect(){const sel=$("sel-model");if(document.activeElement===sel)return;
+  if(!S.filtered.length){sel.innerHTML=`<option>No .pt model for this bridge</option>`;return}
+  const key=S.filtered.join("|")+"#"+S.selected;if(sel.dataset.k===key)return;sel.dataset.k=key;fillSelect(sel,S.filtered,S.selected,modelLabel)}
+function applyCfg(){const c=S.cfg;
+  document.querySelectorAll("[data-sw]").forEach(b=>b.setAttribute("aria-checked",!!c[b.dataset.sw]));
+  document.querySelectorAll("[data-num]").forEach(i=>{if(document.activeElement!==i)i.value=c[i.dataset.num]});
+  document.querySelectorAll("[data-txt]").forEach(i=>{if(document.activeElement!==i)i.value=c[i.dataset.txt]});
+  document.querySelectorAll("[data-segk]").forEach(g=>g.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",c[g.dataset.segk]===b.dataset.v)));
+  $("sel-bridge").value=c.bridge;$("sel-deck").value=c.deck;
+  setText("cfgchip",`${c.dev} · ${c.mode}`);setText("tag-adb","ADB "+c.adb);setText("tag-port","Probe port "+c.port)}
+
+/* ---------- world / page ---------- */
+function applyWorld(flash){const w=W[S.world];root.dataset.world=S.world;
+  ["cr","nr"].forEach(k=>{$("w-"+k).setAttribute("aria-pressed",k===S.world);$("l-"+k).classList.toggle("on",k===S.world)});
+  setText("sideworld","World · "+w.name);setText("probe-n",w.probe);setText("set-probe-n",w.probe);setText("cw",w.name);setText("cname",w.name);
+  setText("cfg-for","saved for "+w.name);setText("hsub",w.sub);setText("h-world",w.name);$("emb").src=w.logo;document.title="Light AI — "+w.name;
+  if(flash){const h=$("hero");h.classList.remove("swp");void h.offsetWidth;h.classList.add("swp")}
+  if(S.page==="history")loadHistory()}
+function showPage(p){S.page=p;document.querySelectorAll(".page").forEach(e=>e.classList.toggle("on",e.id==="pg-"+p));
+  document.querySelectorAll(".nav").forEach(b=>b.dataset.p===p?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));
+  setText("cp",{play:"Play",models:"Models & Bridges",history:"Match history",settings:"Setup & settings"}[p]);
+  if(p==="models")renderModels();if(p==="history")loadHistory();if(p==="play"){const o=$("logl");o.scrollTop=o.scrollHeight}}
+
+/* ---------- models page ---------- */
+function renderModels(){const sel=S.selected,w=W[S.world];
+  const br=[["Light V4","PolicySessionV4"],["cr-rl","CrRlSession"],["Buttercup","ButtercupSession"]];
+  const cur=S.models.find(m=>m.name===sel);
+  $("bridges").innerHTML=br.map(([t,c])=>{const ms=S.models.filter(m=>m.tag===t),on=cur&&cur.tag===t;return `<div class="box bc ${on?"on":""}"><h3>${t}<span class="tag">${on?"Active":"Available"}</span></h3><div class="m mono">${c}</div><div class="note">${ms.length} model(s)${ms[0]?" · default deck "+esc(ms[0].deck):""}</div></div>`}).join("");
+  $("mtable").innerHTML=S.models.length?S.models.map(m=>{const on=m.name===sel;return `<tr class="${on?"on":""}"><td class="mono">${esc(m.name)}</td><td>${esc(m.tag)}</td><td>${esc(m.deck)}</td><td class="r mono">${m.mb} MB</td><td>${esc(m.record)}</td><td class="r">${on?`<span class="res use">In use · ${w.name}</span>`:`<button class="btn" data-use="${esc(m.name)}">Use model</button>`}</td></tr>`}).join(""):`<tr><td colspan="6"><div class="empty"><b>No model yet</b>Import a .pt file to get started.</div></td></tr>`}
+
+/* ---------- history page ---------- */
+async function loadHistory(){if(!api)return;$("h-table").innerHTML=`<div class="empty">Loading…</div>`;const h=await call("history");
+  if(!h){$("h-table").innerHTML=`<div class="empty"><b>History unavailable</b>Could not read the runs folder.</div>`;return}S.hist=h;try{renderHistory()}catch(e){console.error(e)}}
+function renderHistory(){const h=S.hist;if(!h)return;const w=W[S.world],tot=h.wins+h.losses,wr=tot?Math.round(h.wins*100/tot):null;
+  setText("h-rec",`${h.wins}W ${h.losses}L`);setText("h-wr",wr===null?"—":wr+"%");setText("h-tot",String(tot));setText("h-best",h.best?h.best+"W":"—");
+  $("h-cmpbox").style.display=h.cmp.length?"":"none";
+  $("h-cmp").innerHTML=h.cmp.map(([n,a,b])=>{const p=Math.round(a*100/Math.max(1,a+b));return `<span class="mono">${esc(n)}</span><div class="bar"><i style="width:${p}%"></i></div><b style="color:${p>=50?"var(--ok)":"var(--bad)"}">${p}% WR</b><span class="note">${a}W ${b}L (${a+b} games)</span>`}).join("");
+  const rows=h.rows.filter(r=>S.hfilter==="all"||(S.hfilter==="w"?r.won===true:r.won===false));
+  $("h-table").innerHTML=rows.length?`<table><thead><tr><th>Result</th><th>Deck</th><th>Model</th><th class="r">Plays</th><th class="r">Avg elixir</th><th>Played</th></tr></thead><tbody>${rows.map(r=>`<tr><td><span class="res ${r.won===true?"v":r.won===false?"d":"n"}">${r.won===true?"✓ Victory":r.won===false?"✕ Defeat":"■ Ended"}</span></td><td>${esc(r.deck)}</td><td class="mono">${esc(r.model)}</td><td class="r mono">${esc(r.plays)}</td><td class="r mono">${r.elixir??"—"}</td><td class="note">${esc(r.played)}</td></tr>`).join("")}</tbody></table>`:`<div class="empty"><b>No matches on ${w.name} yet</b>Start a session from Play: results show up here, split by world.</div>`}
+
+/* ---------- live updates ---------- */
+function applyPoll(r){
+  if(r.world!==S.world){S.world=r.world;applyWorld(true)}
+  const wasRun=S.running;S.running=r.running;S.starting=r.starting;
+  document.body.classList.toggle("running",r.running);document.body.classList.toggle("starting",r.starting);
+  ["cr","nr"].forEach(k=>$("w-"+k).disabled=r.running&&k!==S.world);
+  const w=W[S.world],ss=r.session;
+  setText("pill",(r.running?(r.starting?"STARTING":"LIVE"):"IDLE")+" · "+w.name.toUpperCase());
+  setText("htitle",r.running?(r.starting?"Preparing probe…":"Playing · Match "+(ss.games+1)):"Ready to play");
+  $("go").firstChild.textContent=r.running?"STOP":"PLAY";
+  setText("topgo",r.running?"■ Stop AI":"▶ Start AI");
+  const tp=$("topst");tp.className="chip "+(r.running?"live":"ok");setText("topst",r.running?"● Live · "+fmtT(r.elapsed):"● Ready");
+  setText("elapsed",fmtT(r.elapsed));
+  setText("mini-t",r.running?"Running — Match "+(ss.games+1):"Idle — Ready");
+  setText("mini-s",`${ss.games} games · ${ss.wins}W ${ss.losses}L`);
+  // status
+  const st=r.status,pairs=[["s-ai",st.ai,"Ready","No .pt","r"],["s-adb",st.adb,"Ready","Offline","r"],["s-probe",st.probe,"Ready","Standby","y"]];
+  pairs.forEach(([id,ok,a,b,c])=>{const e=$(id);e.textContent="● "+(ok?a:b);e.className=ok?"g":c});
+  setText("set-adb",st.adb?"● Connected":"● Offline");$("set-adb").style.color=st.adb?"var(--ok)":"var(--bad)";
+  setText("set-probe",st.probe?"● Ready":"● Standby");$("set-probe").style.color=st.probe?"var(--ok)":"var(--warn)";
+  $("cln").classList.toggle("off",!(st.probe&&st.adb));
+  setText("clntx",`${w.probe} ${st.probe?"attested":"standby"} · MuMu ${st.adb?"connected":"offline"}`);
+  $("prep").disabled=$("prep2").disabled=r.busy_probe||r.running;setText("prep",r.busy_probe?"⏳ Preparing probe…":"⚡ Prepare probe (MuMu)");
+  // KPIs
+  setText("k-plays",String(ss.plays));setText("k-games",String(ss.games));setText("k-games-s",`${ss.wins}W · ${ss.losses}L`);
+  const wr=ss.games?Math.round(ss.wins*100/ss.games):null;setText("k-wr",wr===null?"—":wr+"%");$("k-wr-bar").style.width=(wr||0)+"%";
+  const sk=$("k-streak");sk.textContent=ss.streak>0?ss.streak+"W":ss.streak<0?(-ss.streak)+"L":"None";sk.style.color=ss.streak>0?"var(--ok)":ss.streak<0?"var(--bad)":"";
+  setText("k-best","Best: "+ss.best+"W");
+  // hero model
+  if(r.hero){setText("hmodel",`Bridge ${r.hero.bridge} · Model ${r.hero.model} · ${r.hero.mb} MB`);setText("hhist",r.hero.hist)}else{setText("hmodel","No model selected · import a .pt in Models & Bridges");setText("hhist","")}
+  const dk=$("deck");dk.textContent=r.deck.text;dk.className="deck "+r.deck.kind;
+  // models select
+  const fk=r.filtered.join("|");if(fk!==S.filtered.join("|")||r.selected!==S.selected){S.filtered=r.filtered;S.selected=r.selected;renderModelSelect();if(S.page==="models")renderModels()}
+  // neural
+  const n=r.neural;$("n-badge").textContent=n.active?"Live":(r.running?"Waiting for match":"Idle");$("n-badge").classList.toggle("on",n.active);
+  setText("n-act",`ACT ${Math.round(n.act*100)}% · WAIT ${100-Math.round(n.act*100)}%`);
+  n.slots.forEach((s,i)=>{const p=Math.round((+s.prob||0)*100);setText("sl"+i+"n",String(s.card||("Slot "+(i+1))));setText("sl"+i+"p",p+"%");$("sl"+i+"b").style.width=p+"%";
+    const e=$("sl"+i);e.classList.toggle("chosen",n.chosen===i);e.classList.toggle("dim",!s.playable)});
+  $("n-elx").style.width=Math.min(100,n.elixir*10)+"%";setText("n-elx-v",(+n.elixir||0).toFixed(1));
+  // logs
+  if(r.logs.length){const ol=$("logl"),stick=ol.scrollHeight-ol.scrollTop-ol.clientHeight<30;
+    ol.insertAdjacentHTML("beforeend",r.logs.map(l=>`<li><span class="t">${l.t}</span><span class="${l.c}">${esc(l.m)}</span></li>`).join(""));
+    S.lastLog=r.logs[r.logs.length-1].id;S.logCount+=r.logs.length;
+    while(ol.childElementCount>1500)ol.firstElementChild.remove();
+    setText("logn",String(S.logCount));if(stick)ol.scrollTop=ol.scrollHeight}
+  if(wasRun&&!r.running&&S.page==="history")loadHistory();
+}
+async function loop(){clearTimeout(S.timer);
+  if(S.polling){S.again=true;return}S.polling=true;
+  try{if(api&&!document.hidden){const r=await api.poll(S.lastLog);if(r&&r.status)applyPoll(r)}}catch(e){console.error(e)}
+  S.polling=false;
+  if(S.again){S.again=false;return loop()}
+  S.timer=setTimeout(loop,S.running?250:900)}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)loop()});
+
+/* ---------- actions ---------- */
+let busy=false;
+async function once(fn){if(busy)return;busy=true;try{await fn()}finally{setTimeout(()=>busy=false,400)}}
+async function setWorld(k){if(!api||k===S.world||S.running)return;once(async()=>{const r=await call("set_world",k);if(r&&r.ok){S.world=k;applyWorld(true)}loop()})}
+async function toggle(){once(async()=>{await call("toggle_ai");loop()})}
+async function setCfg(k,v){const r=await call("set_cfg",k,v);
+  if(r&&r.ok)S.cfg[k]=r.value;else if(r&&"value" in r){S.cfg[k]=r.value;toast("Invalid value — kept "+r.value)}
+  applyCfg();loop()}
+document.addEventListener("click",e=>{onClick(e).catch(err=>console.error(err))});
+async function onClick(e){const t=e.target.closest("button");if(!t||t.disabled)return;
+  if(t.id==="w-cr"||t.id==="w-nr")return setWorld(t.id.slice(2));
+  if(t.dataset.p)return showPage(t.dataset.p);
+  if(t.id==="go"||t.id==="topgo")return toggle();
+  if(t.id==="prep"||t.id==="prep2"){await call("prepare_probe");return loop()}
+  if(t.id==="testadb"){t.disabled=true;const r=await call("test_adb");t.disabled=false;if(r)toast(r.ok?"MuMu connected":"MuMu not detected");return loop()}
+  if(t.id==="clr"){$("logl").innerHTML="";S.logCount=0;return setText("logn","0")}
+  if(t.id==="copy"){const txt=[...$("logl").children].map(li=>li.textContent).join("\n");try{await navigator.clipboard.writeText(txt);toast("Log copied")}catch(_){toast("Copy failed")}return}
+  if(t.dataset.sw)return setCfg(t.dataset.sw,!S.cfg[t.dataset.sw]);
+  const sg=t.closest("[data-segk]");if(sg&&t.dataset.v)return setCfg(sg.dataset.segk,t.dataset.v);
+  if(t.dataset.f){S.hfilter=t.dataset.f;$("hfilter").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b===t));return renderHistory()}
+  if(t.dataset.use){await call("select_model",t.dataset.use);await loop();return renderModels()}
+  if(t.id==="m-refresh"){t.disabled=true;const m=await call("models");t.disabled=false;if(Array.isArray(m)){S.models=m;renderModels();toast("Models refreshed")}return loop()}
+  if(t.id==="m-open")return call("open_folder","models");
+  if(t.id==="h-open")return call("open_folder","runs");
+  if(t.id==="h-refresh")return loadHistory();
+  if(t.id==="m-import"){t.disabled=true;const r=await call("import_model");t.disabled=false;if(r&&r.ok){const m=await call("models");if(Array.isArray(m))S.models=m;renderModels();await loop()}return}}
+document.addEventListener("change",async e=>{const t=e.target;
+  if(t.id==="sel-model"){if(S.filtered.includes(t.value))await call("select_model",t.value);return loop()}
+  if(t.id==="sel-bridge")return setCfg("bridge",t.value);
+  if(t.id==="sel-deck")return setCfg("deck",t.value);
+  if(t.dataset.num){const v=parseInt(t.value,10);if(!Number.isFinite(v)){applyCfg();return toast("Enter a number")}return setCfg(t.dataset.num,v)}
+  if(t.dataset.txt)return setCfg(t.dataset.txt,t.value.trim())});
+document.addEventListener("keydown",e=>{if(e.key==="F5"){e.preventDefault();toggle()}
+  else if(e.ctrlKey&&(e.key==="1"||e.key==="2")){e.preventDefault();setWorld(e.key==="1"?"cr":"nr")}
+  else if(e.ctrlKey&&["r","p","f","g","u"].includes(e.key.toLowerCase())){e.preventDefault()}});
+document.addEventListener("contextmenu",e=>{if(!e.target.closest("input,ol"))e.preventDefault()});
+
+/* ---------- boot ---------- */
+async function boot(){if(api)return;api=window.pywebview.api;let r=null;
+  for(let i=0;i<5&&!(r&&r.cfg);i++){r=await call("init");if(!(r&&r.cfg))await new Promise(z=>setTimeout(z,600))}
+  if(!(r&&r.cfg)){toast("Backend not responding — restart Light AI");return}
+  S.cfg=r.cfg;S.models=r.models||[];S.world=r.world;
+  fillSelect($("sel-bridge"),r.bridges,r.cfg.bridge);fillSelect($("sel-deck"),r.decks,r.cfg.deck);
+  applyCfg();applyWorld(false);applyPoll(r);showPage("play");loop()}
+slotsInit();showPage("play");
+if(window.pywebview&&window.pywebview.api)boot();else window.addEventListener("pywebviewready",boot);
+})();
+</script>
+</body>
+</html>

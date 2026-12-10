@@ -62,7 +62,7 @@ def choose_owner(observation: dict, owner_arg: str, account_tag: str | None) -> 
 
 def parse_args(argv=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--checkpoint", default=r"C:\analyse_sonde\modeles\General-nr16635-step460.pt")
+    parser.add_argument("--checkpoint", default="modele/General-nr16635-step460-formes.pt")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=26790)
     parser.add_argument("--adb", default=str(Path(__file__).resolve().parents[2] / "outils" / "adb" / "adb.exe"))
@@ -75,7 +75,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     parser.add_argument("--deterministic", action="store_true")
     parser.add_argument("--artifact-dir", type=Path, required=True)
-    parser.add_argument("--live-probe", type=Path, default=Path(r"C:\analyse_sonde\build\live_net\libcrprobe.so"),
+    parser.add_argument("--live-probe", type=Path, default=Path("probe/out/libcrprobe.so"),
                         help="fichier de la sonde injectee : son SHA-256 doit etre celui que la sonde annonce")
     parser.add_argument("--forced-opening-after-seconds", type=float, default=0.0,
                         help="TESTS HORS LIGNE seulement : pose forcee si l'IA n'a rien joue (0 = jamais)")

@@ -1,6 +1,6 @@
 // Exact-build combat-event capture for Null's Royale 16.635.1 (NR16.635 port; 15.535.13 values in comments).
 // NR16.635 : Damage 16.635 recoit (composant PV, infos de degat) ; le montant applique est mesure par
-// difference d'etat (voir combat_damage_hook et C:\analyse_sonde\scripts\porter_damage.py).  All other
+// difference d'etat (voir combat_damage_hook et porter_damage.py).  All other
 // hooks, return addresses and field offsets were checked in both libg (porter_combat.py).
 //
 // This file is included by cr_replay_probe.cpp after the native object/component

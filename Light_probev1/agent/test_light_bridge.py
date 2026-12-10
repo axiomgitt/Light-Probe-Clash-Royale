@@ -280,13 +280,13 @@ class TestLightBridge(unittest.TestCase):
         g900 = sb.Geometry.from_profile(sb.DEFAULT_GEOMETRY_PROFILES, "900x2000")
         g1080 = sb.Geometry.from_profile(sb.DEFAULT_GEOMETRY_PROFILES, "1080x2400")
         g720 = sb.Geometry.from_profile(sb.DEFAULT_GEOMETRY_PROFILES, "720x1600")
-        self.assertEqual(g900.ability_point(1), (93, 1610))
-        self.assertEqual(g1080.ability_point(1), (112, 1932))
-        self.assertEqual(g720.ability_point(1), (74, 1288))
+        self.assertEqual(g900.ability_point(1), (807, 1610))
+        self.assertEqual(g1080.ability_point(1), (968, 1932))
+        self.assertEqual(g720.ability_point(1), (646, 1288))
 
         touch = sb.Touch("adb", "serial", g900, dry_run=True)
         rec = touch.activate_ability(source_entity=5000019)
-        self.assertEqual(rec["ability"], (93, 1610))
+        self.assertEqual(rec["ability"], (807, 1610))
         self.assertEqual(rec["source_entity"], 5000019)
 
         bundle = production_semantic_bundle()

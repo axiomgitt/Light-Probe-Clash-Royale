@@ -737,6 +737,11 @@ class UniversalCardPolicyV4(nn.Module):
             (torch.ones(batch_size, dtype=torch.bool, device=device), initial_legal.any(dim=-1)), dim=-1
         )
         gate_distribution = _distribution(gate_logits, mask=gate_mask, temperature=gate_temperature, validate=validate)
+        if not torch.is_grad_enabled():
+            try:
+                self._last_viz_gate_probs = gate_distribution.probs[0].detach().cpu().tolist()
+            except Exception:
+                pass
         if forced_actions is not None and preselected_gate is not None:
             raise ValueError("forced actions and a preselected gate are mutually exclusive")
         gate = (
@@ -800,6 +805,11 @@ class UniversalCardPolicyV4(nn.Module):
                 temperature=action_temperature,
                 validate=validate,
             )
+            if step == 0 and not torch.is_grad_enabled():
+                try:
+                    self._last_viz_cand_probs = candidate_distribution.probs[0].detach().cpu().tolist()
+                except Exception:
+                    pass
             selected_candidate = (
                 resolved[:, step].clamp_min(0)
                 if resolved is not None

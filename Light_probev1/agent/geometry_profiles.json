@@ -12,14 +12,50 @@
       "arena_left": 40,
       "arena_right": 860,
       "ui": {
-        "result_ok": [450, 1425],
-        "home_focus": [450, 900],
-        "home_combat": [450, 1622],
-        "reward_bubble": [190, 870],
-        "reward_dismiss": [450, 1850],
-        "deck_preview": [190, 1660],
-        "deck_ok": [450, 1905],
-        "ability_1": [93, 1610]
+        "play_again": [
+          310,
+          1652
+        ],
+        "result_ok": [
+          590,
+          1652
+        ],
+        "home_focus": [
+          450,
+          900
+        ],
+        "home_combat": [
+          450,
+          1622
+        ],
+        "reward_bubble": [
+          190,
+          870
+        ],
+        "reward_dismiss": [
+          450,
+          1850
+        ],
+        "deck_preview": [
+          190,
+          1660
+        ],
+        "deck_ok": [
+          450,
+          1905
+        ],
+        "ability_1": [
+          807,
+          1610
+        ],
+        "result_ok_center": [
+          450,
+          1600
+        ],
+        "ability_2": [
+          93,
+          1610
+        ]
       }
     },
     "1080x2400": {
@@ -33,14 +69,50 @@
       "arena_left": 48,
       "arena_right": 1032,
       "ui": {
-        "result_ok": [540, 1914],
-        "home_focus": [540, 1080],
-        "home_combat": [540, 1968],
-        "reward_bubble": [228, 1044],
-        "reward_dismiss": [540, 2220],
-        "deck_preview": [228, 1992],
-        "deck_ok": [540, 2286],
-        "ability_1": [112, 1932]
+        "play_again": [
+          372,
+          1982
+        ],
+        "result_ok": [
+          708,
+          1982
+        ],
+        "home_focus": [
+          540,
+          1080
+        ],
+        "home_combat": [
+          540,
+          1968
+        ],
+        "reward_bubble": [
+          228,
+          1044
+        ],
+        "reward_dismiss": [
+          540,
+          2220
+        ],
+        "deck_preview": [
+          228,
+          1992
+        ],
+        "deck_ok": [
+          540,
+          2286
+        ],
+        "ability_1": [
+          968,
+          1932
+        ],
+        "result_ok_center": [
+          540,
+          1920
+        ],
+        "ability_2": [
+          112,
+          1932
+        ]
       }
     },
     "720x1600": {
@@ -54,14 +126,50 @@
       "arena_left": 32,
       "arena_right": 688,
       "ui": {
-        "result_ok": [360, 1256],
-        "home_focus": [360, 720],
-        "home_combat": [360, 1312],
-        "reward_bubble": [152, 696],
-        "reward_dismiss": [360, 1480],
-        "deck_preview": [152, 1328],
-        "deck_ok": [360, 1524],
-        "ability_1": [74, 1288]
+        "play_again": [
+          248,
+          1322
+        ],
+        "result_ok": [
+          472,
+          1322
+        ],
+        "home_focus": [
+          360,
+          720
+        ],
+        "home_combat": [
+          360,
+          1312
+        ],
+        "reward_bubble": [
+          152,
+          696
+        ],
+        "reward_dismiss": [
+          360,
+          1480
+        ],
+        "deck_preview": [
+          152,
+          1328
+        ],
+        "deck_ok": [
+          360,
+          1524
+        ],
+        "ability_1": [
+          646,
+          1288
+        ],
+        "result_ok_center": [
+          360,
+          1280
+        ],
+        "ability_2": [
+          74,
+          1288
+        ]
       }
     }
   }
