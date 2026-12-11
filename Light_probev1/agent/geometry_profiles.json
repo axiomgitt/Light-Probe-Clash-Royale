@@ -9,6 +9,10 @@
       "hand_dx": 169,
       "arena_top": 226,
       "arena_bottom": 1490,
+      "tap_top": 208.6,
+      "tap_bottom": 1452.5,
+      "tap_left": 16.1,
+      "tap_right": 883.9,
       "arena_left": 40,
       "arena_right": 860,
       "ui": {
@@ -66,6 +70,10 @@
       "hand_dx": 203,
       "arena_top": 271,
       "arena_bottom": 1788,
+      "tap_top": 250.3,
+      "tap_bottom": 1743.0,
+      "tap_left": 19.3,
+      "tap_right": 1060.7,
       "arena_left": 48,
       "arena_right": 1032,
       "ui": {
@@ -123,6 +131,10 @@
       "hand_dx": 135,
       "arena_top": 181,
       "arena_bottom": 1192,
+      "tap_top": 166.9,
+      "tap_bottom": 1162.0,
+      "tap_left": 12.9,
+      "tap_right": 707.1,
       "arena_left": 32,
       "arena_right": 688,
       "ui": {

@@ -139,7 +139,7 @@ def _key_id(key: Any) -> int:
 class SfNetSession:
     """Drop-in replacement for PolicySessionV4 (start_episode / decide / end_episode)."""
 
-    decision_ticks = 2     # how often the bridge should show a frame; the model picks its own decision ticks
+    decision_ticks = 1     # show every game tick (0.05 s), like Clash AI's own app; the model picks its own decision ticks
 
     def __init__(self, loaded: SfNetLoaded, owner: int, seed: int | None = None) -> None:
         import name_maps

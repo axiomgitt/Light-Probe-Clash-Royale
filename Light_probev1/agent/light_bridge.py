@@ -24,10 +24,12 @@ import dataclasses
 import hashlib
 import json
 import os
+import queue
 import re
 import socket
 import subprocess
 import sys
+import threading
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -52,6 +54,10 @@ DECISION_TICKS = 5
 
 DEFAULT_ADB = str(SONDE / "outils" / "adb" / "adb.exe")
 DEFAULT_SERIAL = "127.0.0.1:16384"
+# fast_tap : programme tactile de Clash AI (binaire d'origine, non modifie). Absent = "input tap".
+FAST_TAP_PATH = SONDE / "outils" / "fast_tap" / "fast_tap"
+FAST_TAP_SHA256 = "18d81a8aac52cb955767d37c65a4b51669d4fb2e5935e7c69c5444b4f3bb1cc3"
+FAST_TAP_REMOTE = "/data/local/tmp/light_fast_tap"
 DEFAULT_CHECKPOINT = SONDE / "modele" / "v7_upd_300.pt"
 
 RULESET_ID = hashlib.sha256(b"supercell.160635013.x86_64").hexdigest()
@@ -62,6 +68,21 @@ class BridgeError(RuntimeError):
 
 
 # ---------------------------------------------------------------- journal rotatif
+class ReadPacer:
+    """Lectures a intervalle fixe, de lecture a lecture (la duree de la lecture ne s'ajoute pas)."""
+
+    def __init__(self, step_s: float) -> None:
+        self.step_s = float(step_s)
+        self.next_at: float | None = None
+
+    def wait_s(self, now: float) -> float:
+        """Attente avant la prochaine lecture. En retard : lire tout de suite, sans rattrapage en rafale."""
+        due = now + self.step_s if self.next_at is None else self.next_at
+        start = max(now, due)
+        self.next_at = start + self.step_s
+        return start - now
+
+
 class RotatingJsonlWriter:
     """Ecrit un fichier JSONL avec rotation automatique au-dela de `max_bytes`."""
 
@@ -254,6 +275,12 @@ class Geometry:
     arena_left: int = 40
     arena_right: int = 860
     mirror_x: bool = False
+    # Bords du terrain pour les taps (Clash Royale). arena_top/arena_bottom servent a l'affichage : avec eux,
+    # 69 cartes sur 80 tombaient une case trop bas. None = ancien calcul (Null's, pas encore mesure).
+    tap_top: float | None = None
+    tap_bottom: float | None = None
+    tap_left: float | None = None
+    tap_right: float | None = None
     bottom_margin: float = 0.0       # marge basse minimale en pixels (Null's en demande une plus grande)
     ui: dict[str, tuple[int, int]] = field(default_factory=lambda: {
         "play_again": (310, 1652),
@@ -288,6 +315,10 @@ class Geometry:
             arena_bottom=int(entry.get("arena_bottom", 1500)),
             arena_left=int(entry.get("arena_left", 50)),
             arena_right=int(entry.get("arena_right", 850)),
+            tap_top=entry.get("tap_top"),
+            tap_bottom=entry.get("tap_bottom"),
+            tap_left=entry.get("tap_left"),
+            tap_right=entry.get("tap_right"),
             mirror_x=mirror_x,
             ui=ui_parsed or cls().ui,
         )
@@ -298,6 +329,8 @@ class Geometry:
             "hand_y": self.hand_y, "hand_x0": self.hand_x0, "hand_dx": self.hand_dx,
             "arena_top": self.arena_top, "arena_bottom": self.arena_bottom,
             "arena_left": self.arena_left, "arena_right": self.arena_right,
+            "tap_top": self.tap_top, "tap_bottom": self.tap_bottom,
+            "tap_left": self.tap_left, "tap_right": self.tap_right,
             "mirror_x": self.mirror_x,
         }
 
@@ -319,12 +352,17 @@ class Geometry:
         if owner == 0:
             col = 17 - col
             row = 31 - row
-        x = self.arena_left + (col + 0.5) * (self.arena_right - self.arena_left) / 18.0
-        y = self.arena_top + (row + 0.5) * (self.arena_bottom - self.arena_top) / 32.0
-        # Derniere ligne (derriere le Roi) : son centre tombe sous la zone jouable, le jeu refuse la carte
-        # (25 refus sur 25 a y=1455 en 900x2000, aucun refus au centre de la ligne au-dessus, y=1431).
-        row_height = (self.arena_bottom - self.arena_top) / 32.0
-        y = min(y, self.arena_bottom - max(float(self.bottom_margin), 1.5 * row_height))
+        left = self.arena_left if self.tap_left is None else self.tap_left
+        right = self.arena_right if self.tap_right is None else self.tap_right
+        x = left + (col + 0.5) * (right - left) / 18.0
+        # Derniere ligne (derriere le Roi) : en 900x2000, y=1431 passe toujours, y=1455 est toujours refuse.
+        if self.tap_top is not None and self.tap_bottom is not None:
+            row_height = (self.tap_bottom - self.tap_top) / 32.0
+            y = min(self.tap_top + (row + 0.5) * row_height, self.tap_bottom - 0.55 * row_height)
+        else:
+            row_height = (self.arena_bottom - self.arena_top) / 32.0
+            y = self.arena_top + (row + 0.5) * row_height
+            y = min(y, self.arena_bottom - max(float(self.bottom_margin), 1.5 * row_height))
         if self.mirror_x:
             x = self.width - x
         return (int(round(x)), int(round(y)))
@@ -359,6 +397,86 @@ def raw_tap_command(dev: str, x: int, y: int) -> str:
     return f"su 0 sh -c '{send(down)}; sleep 0.08; {send(up)}'"
 
 
+class FastTap:
+    """Pilote de fast_tap, qui reste ouvert dans l'emulateur et ecrit sur l'ecran tactile existant.
+    Seuls les appuis simples sont utilises (`taph`, `placeh`)."""
+
+    HOLD_MS, GAP_MS = 16, 8   # reglages par defaut de Clash AI
+
+    def __init__(self, adb: str, serial: str, device: str) -> None:
+        self._proc: subprocess.Popen | None = None
+        self._lines: queue.Queue[str] = queue.Queue()
+        self._base = [adb, "-s", serial]
+        self._flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        if hashlib.sha256(FAST_TAP_PATH.read_bytes()).hexdigest() != FAST_TAP_SHA256:
+            raise RuntimeError("unexpected fast_tap file")
+        if FAST_TAP_SHA256 not in self._run("shell", f"sha256sum {FAST_TAP_REMOTE}"):
+            self._run("push", str(FAST_TAP_PATH), FAST_TAP_REMOTE)
+            if FAST_TAP_SHA256 not in self._run("shell", f"chmod 755 {FAST_TAP_REMOTE}; sha256sum {FAST_TAP_REMOTE}"):
+                raise RuntimeError("could not copy fast_tap to the emulator")
+        self._proc = subprocess.Popen([*self._base, "shell", f"su 0 {FAST_TAP_REMOTE} {device}"],
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                      stderr=subprocess.DEVNULL, creationflags=self._flags)
+        threading.Thread(target=self._read, args=(self._proc.stdout,), daemon=True).start()
+        if '"ready"' not in self._answer(5.0):
+            self.close()
+            raise RuntimeError("fast_tap did not start")
+
+    def _run(self, *args: str) -> str:
+        r = subprocess.run([*self._base, *args], capture_output=True, text=True, timeout=15,
+                           creationflags=self._flags)
+        return r.stdout or ""
+
+    def _read(self, stream) -> None:
+        for line in iter(stream.readline, b""):
+            self._lines.put(line.decode("utf-8", "replace"))
+        self._lines.put("")     # programme termine
+
+    def _answer(self, timeout_s: float) -> str:
+        try:
+            return self._lines.get(timeout=timeout_s)
+        except queue.Empty:
+            return ""
+
+    def send(self, command: str) -> bool:
+        """True si le geste est parti. False = rien n'a ete touche, l'appelant peut utiliser "input tap"."""
+        if self._proc is None or self._proc.poll() is not None:
+            self.close()
+            return False
+        try:
+            self._proc.stdin.write((command + "\n").encode("ascii"))
+            self._proc.stdin.flush()
+        except (OSError, ValueError):
+            self.close()
+            return False
+        answer = self._answer(1.0)
+        if '"error"' in answer:
+            self.close()
+            return False
+        if not answer:
+            # Geste peut-etre deja fait : ne pas le rejouer, la confirmation par la sonde tranchera.
+            print("[TOUCH] fast_tap stopped answering: back to ADB taps", flush=True)
+            self.close()
+        return True
+
+    def tap(self, x: int, y: int) -> bool:
+        return self.send(f"taph {x} {y} {self.HOLD_MS}")
+
+    def place(self, x0: int, y0: int, x1: int, y1: int) -> bool:
+        return self.send(f"placeh {x0} {y0} {x1} {y1} {self.GAP_MS} {self.HOLD_MS}")
+
+    def close(self) -> None:
+        proc, self._proc = self._proc, None
+        if proc is None:
+            return
+        try:
+            proc.stdin.write(b"quit\n")
+            proc.stdin.close()
+            proc.wait(timeout=1.0)
+        except Exception:
+            proc.kill()
+
+
 class Touch:
     def __init__(self, adb: str, serial: str, geometry: Geometry, *, dry_run: bool, pause_ms: int = 120) -> None:
         self.adb, self.serial, self.geometry, self.dry_run, self.pause_ms = adb, serial, geometry, dry_run, pause_ms
@@ -368,6 +486,23 @@ class Touch:
         self._cmd_seq: int = 0
         # (peripherique, max_x, max_y) du tactile, ou None : raw_tap passe alors par "input tap"
         self._touch_dev: tuple[str, int, int] | None = self._detect_touch_device()
+        self._fast: FastTap | None = self._start_fast_tap()
+
+    def _start_fast_tap(self) -> FastTap | None:
+        """LIGHT_FAST_TAP=0 desactive fast_tap."""
+        if self.dry_run or self._touch_dev is None or os.environ.get("LIGHT_FAST_TAP") == "0":
+            return None
+        try:
+            fast = FastTap(self.adb, self.serial, self._touch_dev[0])
+        except Exception as error:
+            print(f"[TOUCH] fast_tap unavailable ({error}): using ADB taps", flush=True)
+            return None
+        print("[TOUCH] fast_tap ready", flush=True)
+        return fast
+
+    def _device_point(self, x: int, y: int) -> tuple[int, int]:
+        _, max_x, max_y = self._touch_dev
+        return round(x * max_x / self.geometry.width), round(y * max_y / self.geometry.height)
 
     def _detect_touch_device(self) -> tuple[str, int, int] | None:
         """Cherche l'ecran tactile de l'emulateur (le numero /dev/input/eventN change d'un PC a l'autre)."""
@@ -393,7 +528,7 @@ class Touch:
             return None
         if self._shell_proc is not None and self._shell_proc.poll() is None:
             return self._shell_proc
-        self.close()
+        self._close_shell()
         try:
             self._shell_proc = subprocess.Popen(
                 [self.adb, "-s", self.serial, "shell"],
@@ -409,6 +544,11 @@ class Touch:
             return None
 
     def close(self) -> None:
+        if self._fast is not None:
+            self._fast.close()
+        self._close_shell()
+
+    def _close_shell(self) -> None:
         proc = self._shell_proc
         self._shell_proc = None
         if proc is not None:
@@ -445,13 +585,15 @@ class Touch:
                     if marker in line:
                         return
             except Exception:
-                self.close()
+                self._close_shell()
         # Repli securise si le shell persistant a ete interrompu
         subprocess.run([self.adb, "-s", self.serial, "shell", *args],
                        check=True, timeout=15,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def tap(self, x: int, y: int) -> None:
+        if self._fast is not None and self._fast.tap(*self._device_point(x, y)):
+            return
         self._adb_shell("input", "tap", str(x), str(y))
 
     def raw_tap(self, x: int, y: int) -> None:
@@ -460,9 +602,7 @@ class Touch:
         if self._touch_dev is None:
             self.tap(int(x), int(y))
             return
-        dev, max_x, max_y = self._touch_dev
-        self._adb_shell(raw_tap_command(dev, round(x * max_x / self.geometry.width),
-                                        round(y * max_y / self.geometry.height)))
+        self._adb_shell(raw_tap_command(self._touch_dev[0], *self._device_point(x, y)))
 
     def swipe(self, x0: int, y0: int, x1: int, y1: int, duration_ms: int = 240) -> None:
         self._adb_shell("input", "swipe", str(x0), str(y0), str(x1), str(y1), str(duration_ms))
@@ -475,6 +615,8 @@ class Touch:
         if not self.dry_run:
             if use_swipe:
                 self.swipe(card[0], card[1], arena[0], arena[1], 220)
+            elif self._fast is not None and self._fast.place(*self._device_point(*card), *self._device_point(*arena)):
+                record["mode"] = "fast_tap"
             else:
                 # Double-tap en une seule ligne sur le shell ADB persistant (0 spawn adb.exe).
                 self._adb_shell(
@@ -2475,6 +2617,7 @@ def run_single_match(
     sync_confirm = bool(getattr(args, "sync_confirm", False))
     # SF-Net choisit lui-meme ses ticks de decision : il faut lui montrer des trames plus souvent
     target_step_s = getattr(session, "decision_ticks", DECISION_TICKS) * TICK_MS / 1000.0
+    pacer = ReadPacer(target_step_s) if hasattr(session, "decision_ticks") else None
     decide_errors: dict[str, int] = {}
     inactive_since: float | None = None  # sonde inactive depuis (tolerance de revalidation)
     with RotatingJsonlWriter(out / "decisions.jsonl") as log:
@@ -2487,7 +2630,8 @@ def run_single_match(
                 or first.tick <= last_decided_tick
                 or not has_king
             ):
-                time.sleep(0.05)
+                # lecture a chaque tick : si le tick n'a pas encore change, on relit vite pour ne pas le rater
+                time.sleep(0.01 if pacer is not None and first.tick == last_decided_tick else 0.05)
                 try:
                     first_raw, first = observe()
                 except BridgeError:
@@ -2525,7 +2669,10 @@ def run_single_match(
                 timing["obs_fail"] = 0
             if args.max_decisions and decisions >= args.max_decisions:
                 break
-            wait_ms = args.min_play_interval_ms - (time.monotonic() - touch.last_play) * 1000
+            # SF-Net choisit ses ticks : le faire attendre ici le ferait decider sur une trame deja vieille.
+            # Le geste precedent est fini (touch.play attend), 20 ms entre deux gestes suffisent.
+            gap_ms = 20 if pacer is not None else args.min_play_interval_ms
+            wait_ms = gap_ms - (time.monotonic() - touch.last_play) * 1000
             if wait_ms > 0:
                 time.sleep(wait_ms / 1000.0)
             me_now = next(p for p in first.players if p.owner == owner)
@@ -2666,7 +2813,10 @@ def run_single_match(
                       f"live-status {live_ms:.0f} ms | decision {decision.inference_ms:.0f} ms | "
                       f"touches {record.get('touch_ms', 0):.0f} ms")
             log.write_record(record)
-            rem_s = target_step_s - (time.monotonic() - loop_t0)
+            if pacer is not None:
+                rem_s = pacer.wait_s(time.monotonic())
+            else:
+                rem_s = target_step_s - (time.monotonic() - loop_t0)
             if rem_s > 0:
                 time.sleep(rem_s)
             try:
@@ -2812,7 +2962,8 @@ def run(args: argparse.Namespace) -> dict:
     if _is_nulls_probe(args):
         # Null's Royale : la derniere ligne (derriere le Roi) est plus haute a l'ecran ; a -35 px le toucher
         # tombait sur la cloture / le badge de niveau et la carte n'etait jamais posee (capture 900x2000).
-        geometry = dataclasses.replace(geometry, bottom_margin=70.0 * geometry.height / 2000.0)
+        geometry = dataclasses.replace(geometry, bottom_margin=70.0 * geometry.height / 2000.0,
+                                       tap_top=None, tap_bottom=None, tap_left=None, tap_right=None)
     touch = Touch(args.adb, args.serial, geometry, dry_run=args.observe_only)
     automator = MatchAutomator(touch, geometry, max_gem_restarts=args.max_gem_restarts, probe=probe,
                                loss_limit=getattr(args, "stop_after_losses", 3))

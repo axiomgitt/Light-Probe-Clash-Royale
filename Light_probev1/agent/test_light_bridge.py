@@ -331,6 +331,58 @@ class TestLightBridge(unittest.TestCase):
             self.assertFalse(obs_low.action_mask.kinds["activate_ability"])
             self.assertEqual(obs_low.action_mask.ability_sources, ())
 
+    def test_tap_rows_match_the_game(self) -> None:
+        # Pixels toujours ranges par le jeu dans cette ligne (80 poses mesurees, camp 1, 900x2000).
+        g = sb.Geometry.from_profile(sb.DEFAULT_GEOMETRY_PROFILES, "900x2000")
+        seen = {443: 5, 522: 8, 562: 9, 641: 11, 680: 12, 917: 18, 957: 19, 1075: 22, 1115: 23, 1233: 26, 1312: 28}
+        height = (g.tap_bottom - g.tap_top) / 32
+        for y, row in seen.items():
+            self.assertAlmostEqual((y - g.tap_top) / height, row + 0.5, delta=0.56)
+        for row in range(32):
+            y = g.arena_point(8, row, owner=1)[1]
+            self.assertEqual(int((y - g.tap_top) / height), row)
+            self.assertEqual(g.arena_point(9, 31 - row, owner=0)[1], y)      # l'autre camp voit le terrain tourne
+        self.assertEqual(g.arena_point(8, 31, owner=1)[1], 1431)
+        for res, scale in (("1080x2400", 1.2), ("720x1600", 0.8)):
+            other = sb.Geometry.from_profile(sb.DEFAULT_GEOMETRY_PROFILES, res)
+            for row in range(32):
+                self.assertAlmostEqual(other.arena_point(8, row, 1)[1], g.arena_point(8, row, 1)[1] * scale, delta=1.5)
+        old = sb.dataclasses.replace(g, tap_top=None, tap_bottom=None, tap_left=None, tap_right=None,
+                                     bottom_margin=70.0)     # Null's : inchange
+        self.assertEqual((old.arena_point(0, 17, 1)[0], old.arena_point(17, 17, 1)[0]), (63, 837))
+        self.assertEqual(old.arena_point(8, 17, owner=1)[1], 917)
+        self.assertEqual(old.arena_point(8, 31, owner=1)[1], 1420)
+
+    def test_read_pacer(self) -> None:
+        pacer, now, reads = sb.ReadPacer(0.10), 0.0, []
+        for work in (0.0, 0.03, 0.06, 0.25, 0.01, 0.01):     # one slow step in the middle
+            now += work
+            now += pacer.wait_s(now)
+            reads.append(round(now, 3))
+            now += 0.015                                     # the read itself
+        self.assertEqual(reads, [0.1, 0.2, 0.3, 0.565, 0.665, 0.765])
+
+    def test_fast_tap_then_fallback(self) -> None:
+        g900 = sb.Geometry.from_profile(sb.DEFAULT_GEOMETRY_PROFILES, "900x2000")
+        touch = sb.Touch("adb", "serial", g900, dry_run=True)
+        touch.dry_run, touch._touch_dev = False, ("/dev/input/event4", 1800, 4000)   # axes x2
+        sent, shell = [], []
+        touch._adb_shell = lambda *a: shell.append(" ".join(a))
+
+        class Fast(sb.FastTap):
+            def __init__(self, ok): self.ok, self._proc = ok, None
+            def send(self, command): sent.append(command); return self.ok
+
+        touch._fast = Fast(True)
+        rec = touch.play(0, 0, 5, 5, use_swipe=False)
+        (cx, cy), (ax, ay) = rec["card"], rec["arena"]
+        self.assertEqual(sent, [f"placeh {2 * cx} {2 * cy} {2 * ax} {2 * ay} 8 16"])
+        self.assertEqual((rec["mode"], shell), ("fast_tap", []))
+        touch._fast = Fast(False)            # programme arrete : un seul repli, en "input tap"
+        rec = touch.play(0, 0, 5, 5, use_swipe=False)
+        self.assertEqual((rec["mode"], len(shell)), ("tap", 1))
+        self.assertTrue(shell[0].startswith(f"input tap {cx} {cy} "))
+
 
 if __name__ == "__main__":
     unittest.main()
