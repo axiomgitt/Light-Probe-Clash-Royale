@@ -7,9 +7,9 @@ __pycache__/
 outils/frida_env/
 outils/frida/
 
-# Models (download from Hugging Face)
-modele/*.pt
-modele/**/*.pt
+# Models (download them, never upload them)
+*.pt
+*.onnx
 
 # Logs and local data (never on GitHub)
 *.log
@@ -19,9 +19,16 @@ agent/launcher_prefs.json
 agent/overlay.flag
 agent/overlay_board.json
 agent/overlay_board.tmp
+captures/
 
-# Backups and old builds
+# Backups, old builds and archives
 agent/backup_before_issues/
+agent/maquette/
 *.bak_*
 *.old_before_*
+*.before_*
+*backup_before*
 LightAI_*.exe
+LightAI.new.exe
+*.zip
+github_update_*/
