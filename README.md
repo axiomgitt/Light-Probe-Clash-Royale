@@ -34,7 +34,7 @@ Open-source Windows package featuring a **Clash Royale AI with free weights for 
   - Extracts players, elixir, hands/cycles, troops, towers, projectiles, area effects, and rich telemetry (`native-rich-telemetry.v3`).
 - **Light AI app (`LightAI.exe`) & AI bridge (`agent/light_bridge.py`)**:
   - Windows app to pick the world (Clash Royale / Null's Royale), the model and bridge (V4, cr-rl / PPO, Buttercup, GolemSmash, SF-Net), the device (`auto` / `cuda` / `cpu`) and the mode (`Hybrid` / `Deterministic` / `Stochastic`). It prepares the probe on MuMu and shows the live neural decision, logs and Win/Loss stats.
-  - Plays cards and hero / champion abilities via ADB taps only, with play confirmation and match automation (auto replay in every mode).
+    - Plays cards and hero / champion abilities via screen taps only (`fast_tap`, or ADB taps as a fallback), with play confirmation and match automation (auto replay in every mode).
   - Optional **"Show unit names on board"** overlay over MuMu: names, team colors and HP bars (display only, click-through).
 - **Bundled runtime & tools**: `native_runner/`, `outils/adb/`, `requirements.txt`, and `install.bat`.
 
@@ -46,7 +46,7 @@ Open-source Windows package featuring a **Clash Royale AI with free weights for 
 | Where to play | Training Camp / Friendly Battles | Private test server |
 | Probe | `cr_reader`: out-of-process, read-only (`/proc/<pid>/mem`), nothing loaded into the game | `nulls_reader`: out-of-process, read-only (`/proc/<pid>/mem`), no Frida, nothing loaded into the game |
 | Game build | Clash Royale `160635013` (x86_64) | `nullsroyale.rel.free` (`16.635`) |
-| Inputs | ADB taps only | ADB taps only |
+| Inputs | Screen taps only | Screen taps only |
 
 - **Each world keeps its own settings**: model, bridge, device, mode and match count are saved per world.
 - **Same models, same bridge**: every bridge works in both worlds. The models were trained on game data `16.635`, the version used by Null's Royale.
