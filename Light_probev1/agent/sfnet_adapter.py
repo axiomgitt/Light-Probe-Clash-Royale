@@ -1,14 +1,15 @@
-"""SF-Net ("Standard Free Version") adapter for Light AI. LOCAL USE ONLY.
+"""SF-Net ("Standard Free Version") adapter for Light AI.
 
-The network and its tokenizer are their author's code, unchanged, in third_party/sfnet (no licence found:
-do not publish that folder or the weights). This file only turns a Light reader frame into the model's input.
+This file only turns a Light reader frame into the model's input. The network, its tokenizer and the weights are
+their author's work (Clash AI), not covered by Light AI's licence. The code is in third_party/sfnet, shared with the
+author's agreement; the weights are not included and go in modele.
 
 What the model gets (SEE_ENEMY, as in its training; a human player sees neither of the first two):
   * the exact enemy elixir;
   * enemy cards on their way: `commands`, from the moment the game client knows them until they land;
   * state (6 = underground), height, heading, level and play number of every unit, read by cr_reader.
 
-A reader that does not send these fields (Null's, or an older cr_reader) still works: they are then rebuilt from
+An older reader that does not send these fields still works: they are then rebuilt from
 what is on the board, as before. The `tags` of a unit say when an enemy ability is blocked (stunned, captured, ...).
 Units newer than the model are shown as the closest one it knows (STAND_INS).
 """
@@ -76,7 +77,8 @@ def is_sfnet_checkpoint(path: str | Path) -> bool:
 def _model_code() -> Any:
     """Import the author's adapter. Its training modules want fcntl (Linux file locks), never used here."""
     if not (HOME / "tools" / "env_adapter.py").is_file():
-        raise FileNotFoundError(f"SF-Net code is missing: {HOME}")
+        raise FileNotFoundError("SF-Net code is missing from "
+                                f"{HOME}. Download Light AI again, or choose another model.")
     for p in (HOME / "tools", HOME / "src"):
         if str(p) not in sys.path:
             sys.path.append(str(p))

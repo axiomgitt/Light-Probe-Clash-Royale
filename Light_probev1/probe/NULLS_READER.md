@@ -70,7 +70,7 @@ The engine's hand-visibility hint used by cr_reader reports both hands as visibl
 
 ## Unit extras, commands on their way, ability timers (11/12/2026)
 
-Same fields as cr_reader (see READER.md), offsets from `third_party/sfnet/data/client_sources_v7.json` (same 16.635 layout): z +0x8c, previous z +0x90, landing tick +0xa8, heading +0xf8/+0xfc, state +0x11c, level +0x120, tags +0xb0. Commands: manager +0x38 as on CR, but x/y at +0x28/+0x2c. Checked live: 17,308 unit readings with a valid heading, 13/13 commands (12 cards, 1 ability) with the right player and place. SF-Net won its first 3 Null's battles with it (11/12/2026).
+Same fields as cr_reader (see READER.md), offsets from SF-Net's `third_party/sfnet/data/client_sources_v7.json` (same 16.635 layout): z +0x8c, previous z +0x90, landing tick +0xa8, heading +0xf8/+0xfc, state +0x11c, level +0x120, tags +0xb0. Commands: manager +0x38 as on CR, but x/y at +0x28/+0x2c. Checked live: 17,308 unit readings with a valid heading, 13/13 commands (12 cards, 1 ability) with the right player and place. SF-Net won its first 3 Null's battles with it (11/12/2026).
 
 ## Robustness
 

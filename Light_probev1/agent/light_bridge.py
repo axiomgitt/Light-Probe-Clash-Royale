@@ -2788,10 +2788,13 @@ def run(args: argparse.Namespace) -> dict:
     from golemsmash_adapter import is_golemsmash_checkpoint, load_golemsmash
     try:
         from sfnet_adapter import is_sfnet_checkpoint, load_sfnet
-    except ImportError:          # pont local, absent des versions publiees
+    except ImportError:
         is_sfnet_checkpoint, load_sfnet = (lambda _path: False), None
     if is_sfnet_checkpoint(args.checkpoint):
-        loaded = load_sfnet(args.checkpoint, device=args.device)
+        try:
+            loaded = load_sfnet(args.checkpoint, device=args.device)
+        except FileNotFoundError as error:       # third_party/sfnet is missing
+            raise BridgeError(str(error)) from error
     elif is_golemsmash_checkpoint(args.checkpoint):
         loaded = load_golemsmash(args.checkpoint, device=args.device)
     elif is_buttercup_checkpoint(args.checkpoint):

@@ -1,3 +1,4 @@
-Code du modele gratuit "Standard Free Version" (SF-Net) de Clash AI, ecrit par son auteur.
-Aucune licence trouvee : usage LOCAL uniquement. NE PAS mettre ce dossier ni le modele sur GitHub
-ou dans un zip de Light AI sans l'accord de l'auteur.
+SF-Net ("Standard Free Version") by Clash AI.
+This code was written by the author of Clash AI and is shared here with the author's agreement.
+It is not covered by Light AI's MIT license: ask the author before reusing it elsewhere.
+The model weights are not included.
