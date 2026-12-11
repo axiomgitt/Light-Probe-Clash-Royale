@@ -952,7 +952,7 @@ static void read_rich_comps(const uintptr_t *objects, int32_t count, uintptr_t o
 }
 
 // ---------------------------------------------------------------- tampon JSON
-struct Buf { char *data; size_t used, cap; int failed; };
+struct Buf { char *data; size_t used, cap; int failed; uint64_t seal; };  // seal : empreinte des unites emises
 static void bput(struct Buf *b, const char *fmt, ...) {
   if (b->failed) return;
   va_list ap; va_start(ap, fmt);
@@ -1602,6 +1602,90 @@ static void emit_player_rich_json(struct Buf *b, int owner, const struct Player 
        owner, ab_valid ? ab_buf : "null", ev_valid ? ev_buf : "null");
 }
 
+// ---------------------------------------------------------------- complements de vue (lecture seule)
+// Offsets mesures sur un combat entier (probe/layout, 2026-12-11), uniquement pour Clash Royale :
+//   objet   +0xb0 hauteur, +0xb4 hauteur au tick precedent, +0xcc tick de pose,
+//           +0x120/+0x124 orientation (norme 256), +0x144 etat (4 = se deploie, 6 = sous terre), +0x148 niveau - 1,
+//           +0xd8 etiquettes (64 bits ; 25 = ABILITY_DISABLED, 38 = COMBAT_DISABLED, 45 = CAPTURED...)
+//   file    gestionnaire +0x38 -> liste (+0x08 donnees, +0x14 nombre) ; commande : +0x10 tick de l'appui,
+//           +0x14/+0x18 compte, +0x28 objet (capacite), +0x2c/+0x30 position, +0x38 fiche de carte,
+//           +0x48 parametre de carte, +0x50 numero de pose. La pose a lieu 20 ticks apres l'appui.
+// (offsets ci-dessus : Clash Royale ; ceux de Null's sont dans make_nulls_reader.py)
+#define READ_EXTRAS 1
+
+static void emit_object_extras(struct Buf *b, uintptr_t o, uint32_t native_id) {
+  if (!READ_EXTRAS || !readable(o, 0x14c)) return;
+  bput(b, ",\"z\":%d,\"previousZ\":%d,\"landTick\":%d", r_s32(o + 0x8c), r_s32(o + 0x90), r_s32(o + 0xa8));
+  if (native_id / 1000000u == 5u) {
+    bput(b, ",\"headingX\":%d,\"headingY\":%d,\"stateRaw\":%d,\"levelRaw\":%d,\"tags\":%llu",
+         r_s32(o + 0xf8), r_s32(o + 0xfc), r_s32(o + 0x11c), r_s32(o + 0x120), (unsigned long long)r64(o + 0xb0));
+  }
+}
+
+static void emit_commands(struct Buf *b, uintptr_t m, int tick, const struct Player *players) {
+  bput(b, ",\"commands\":");
+  uintptr_t list = READ_EXTRAS ? r64(m + 0x38) : 0;
+  uintptr_t data = list ? r64(list + 0x08) : 0;
+  int32_t count = list ? r_s32(list + 0x14) : -1;
+  if (count < 0 || count > 64 || (count > 0 && (data == 0 || !readable(data, (size_t)count * 8)))) { bput(b, "null"); return; }
+  bput(b, "[");
+  int emitted = 0;
+  for (int32_t i = 0; i < count; ++i) {
+    uintptr_t c = r64(data + (size_t)i * 8);
+    if (c == 0 || !readable(c, 0x54) || !in_libg(r64(c))) continue;
+    int32_t tap = r_s32(c + 0x10);
+    uint32_t hi = r32(c + 0x14), lo = r32(c + 0x18);
+    if (tap < tick - 60 || tap > tick + 60) continue;
+    int owner = -1;
+    for (int k = 0; k < 2; ++k) if (players[k].player && players[k].acc_hi == hi && players[k].acc_lo == lo) owner = k;
+    if (owner < 0) continue;
+    uint32_t source = r32(c + 0x28);
+    if (source / 1000000u == 5u) {
+      bput(b, "%s{\"kind\":\"ability\",\"owner\":%d,\"tapTick\":%d,\"sourceObjectId\":%u}",
+           emitted++ ? "," : "", owner, tap, source);
+      continue;
+    }
+    int32_t x = r_s32(c + 0x28), y = r_s32(c + 0x2c), seq = r_s32(c + 0x50);
+    uintptr_t card = r64(c + 0x38);
+    uint32_t param = r32(c + 0x48);
+    int32_t slot = (int32_t)((param >> 22) & 15u) - 1;
+    if (x < 0 || x > 18000 || y < 0 || y > 32000 || seq < 1 || seq > 1000) continue;
+    if (card == 0 || !readable(card, 0x48)) continue;
+    int32_t id = r_s32(card + 0x40), deck_id = 0;
+    const struct Player *p = &players[owner];
+    if (slot >= 0 && slot < p->slots.count && p->slots.data) deck_id = card_id_of(r64(p->slots.data + (size_t)slot * 8));
+    bput(b, "%s{\"kind\":\"play\",\"owner\":%d,\"tapTick\":%d,\"cardId\":%d,\"deckCardId\":%d,\"deckSlot\":%d,"
+            "\"cardParameter\":%u,\"x\":%d,\"y\":%d,\"playNumber\":%d}",
+         emitted++ ? "," : "", owner, tap, id, deck_id, slot, param, x, y, seq);
+  }
+  bput(b, "]");
+}
+
+// Minuteurs de capacite des deux joueurs (memes champs que abilityRuntime, sans exiger une vue complete).
+static void emit_ability_timers(struct Buf *b, const struct Player *players, const uintptr_t *objects, int32_t limit) {
+  bput(b, ",\"abilityTimers\":[");
+  int emitted = 0;
+  for (int owner = 0; READ_EXTRAS && owner < 2; ++owner) for (int k = 0; k < 2 && players[owner].player; ++k) {
+    uintptr_t ctrl = r64(players[owner].player + 0x3a0 + (size_t)k * 8);
+    if (ctrl == 0 || !readable(ctrl, 0xb0) || r64(ctrl + 0x20) != players[owner].player) continue;
+    uintptr_t cvec = r64(ctrl + 0xa0);
+    if (cvec == 0 || !readable(cvec, 0x10)) continue;
+    uintptr_t cdata = r64(cvec);
+    int32_t n = r_s32(cvec + 0x0c);
+    if (n < 0 || n > 16 || (n > 0 && (cdata == 0 || !readable(cdata, (size_t)n * 8)))) continue;
+    bput(b, "%s{\"owner\":%d,\"buttonState\":%d,\"remainingCooldownMs\":%d,\"remainingCharges\":%d,\"objectIds\":[",
+         emitted++ ? "," : "", owner, r_s32(ctrl + 0x98), r_s32(ctrl + 0x78), r_s32(ctrl + 0x80));
+    int ids = 0;
+    for (int32_t i = 0; i < n; ++i) {
+      struct Ref ref;
+      resolve_ref(objects, limit, r64(cdata + (size_t)i * 8), &ref);
+      if (ref.validated && ref.has_value && ref.owner == owner) bput(b, "%s%u", ids++ ? "," : "", ref.id);
+    }
+    bput(b, "]}");
+  }
+  bput(b, "]");
+}
+
 static double ts_ms(void) { struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts); return (double)ts.tv_sec * 1000.0 + ts.tv_nsec / 1e6; }
 
 // Le pont verifie le statut annonce de chaque champ riche. Le lecteur ne pose
@@ -1863,6 +1947,7 @@ static int observe_into(struct Buf *b, int rich) {
     int owner = r_s32(o + 0x78);
     int32_t x = r_s32(o + 0x7c), y = r_s32(o + 0x80);
     int32_t tx = r_s32(o + 0x84), ty = r_s32(o + 0x88);
+    const int32_t object_index = r_s32(o + 0x94), secondary_index = r_s32(o + 0x98);
     int32_t card = r_s32(o + 0xac);
     int32_t hp = 0, mhp = 0;
     int has_hp = read_hp(o, &hp, &mhp);
@@ -1975,7 +2060,7 @@ static int observe_into(struct Buf *b, int rich) {
               "\"activeEffects\":",
            returned ? "," : "", i, native_id, key, owner, card, dgid, x, y, tx, ty,
            tgt_obj_key, rc.target.validated ? "true" : "false",
-           r_s32(o + 0x94), r_s32(o + 0x98), hp_json, mhp_json, shield_obj,
+           object_index, secondary_index, hp_json, mhp_json, shield_obj,
            atk_json, inv_json, vis_json, proj_rich);
       if (rc.effects_valid) {
         bput(b, "[");
@@ -1996,19 +2081,27 @@ static int observe_into(struct Buf *b, int rich) {
               "\"targetX\":%d,\"targetY\":%d,\"objectIndex\":%d,\"secondaryIndex\":%d,"
               "\"hp\":%s,\"maxHp\":%s,\"kind\":\"%s\",\"dataGlobalId\":%s,\"name\":%s,"
               "\"shield\":%s,\"maxShield\":%s,\"projectile\":%s,\"zone\":%s,"
-              "\"deploying\":%s,\"deployRemainingMs\":%s,\"deployTimeMs\":%s}",
-           returned ? "," : "", i, native_id, owner, card, x, y, tx, ty, r_s32(o + 0x94), r_s32(o + 0x98),
+              "\"deploying\":%s,\"deployRemainingMs\":%s,\"deployTimeMs\":%s",
+           returned ? "," : "", i, native_id, owner, card, x, y, tx, ty, object_index, secondary_index,
            hp_json, mhp_json, kind, dgid_json, name_json, shield_json, mshield_json,
            projectile_json, zone_json,
            deploy_known && deploy.deploying ? "true" : "false", deploy_remaining, deploy_time);
+      emit_object_extras(b, o, native_id);
+      bput(b, "}");
     }
+    const uint32_t sealed[] = {native_id, (uint32_t)owner, (uint32_t)card, dgid, (uint32_t)x, (uint32_t)y, (uint32_t)hp,
+                               (uint32_t)object_index, (uint32_t)secondary_index};
+    for (size_t k = 0; k < sizeof(sealed) / sizeof(sealed[0]); ++k) b->seal = (b->seal ^ sealed[k]) * 1099511628211ull;
     ++returned;
   }
   if (rich) {
     bput(b, "],\"count\":%d,\"returned\":%d,\"truncated\":%s}", count, returned,
          count > MAX_OBJECTS ? "true" : "false");
   } else {
-    bput(b, "],\"returned\":%d,\"truncated\":%s}", returned, count > MAX_OBJECTS ? "true" : "false");
+    bput(b, "],\"returned\":%d,\"truncated\":%s", returned, count > MAX_OBJECTS ? "true" : "false");
+    emit_commands(b, m, tick, players);
+    emit_ability_timers(b, players, objects, limit);
+    bput(b, "}");
   }
 
   pthread_mutex_lock(&g_lock);
@@ -2066,12 +2159,12 @@ static int send_all(int fd, const char *data, size_t size) {
 // Instantane coherent : le moteur avance pendant qu'on lit. On relit le tick
 // apres coup et on recommence tant qu'il a bouge (le tick avance ~30 fois/s).
 static int observe_stable(struct Buf *b, int rich) {
-  b->used = 0; b->failed = 0; b->data[0] = '\0';
+  b->used = 0; b->failed = 0; b->seal = 0; b->data[0] = '\0';
   for (int attempt = 0; attempt < 4; ++attempt) {
     uintptr_t m = current_manager();
     if (m == 0) return observe_into(b, rich);
     int32_t before = r_s32(m + 0x60);
-    b->used = 0; b->failed = 0; b->data[0] = '\0';
+    b->used = 0; b->failed = 0; b->seal = 0; b->data[0] = '\0';
     int ok = observe_into(b, rich);
     uintptr_t again = current_manager();
     if (!ok || again != m) return ok;
@@ -2151,6 +2244,7 @@ static void handle(int fd, const char *command, char *response) {
         if (tick < 0) break;  // aucune bataille : inutile de rejouer
         matched = tick == tick_of(rich)
                   && returned_of(ordinary) == returned_of(rich)
+                  && o.seal == r.seal  // une unite creee entre les deux lectures garde le meme tick
                   && rich_complete(rich);
       }
       bput(&b, "{\"ok\":true,\"ordinary\":%s,\"rich\":%s}", ordinary, rich);

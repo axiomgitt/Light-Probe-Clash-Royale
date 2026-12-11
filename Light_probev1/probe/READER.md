@@ -108,6 +108,16 @@ Binary `probe/out/cr_reader` (`sha256: 5893cb71d974e6ec41a632d41fa9edd292d28d407
 - `obj+0x148` / `+0x14c`: `destinationX` / `destinationY` (`obj+0x154`/`+0x158` = start point, not exposed).
 - `data+0x194`: `guided`, `data+0x20c`/`+0x210`: `homingTimeMs`/`homingMinDistance`, `data+0x1b0` + `obj+0x189`: `dragStage`, `obj+0x194`: `terminal`.
 
+### Unit Extras, Commands on Their Way, Ability Timers (measured 2026-12-11 on a full battle, Clash Royale only)
+
+Only in the ordinary view (`READ_EXTRAS`; off in `nulls_reader.c`, whose offsets differ).
+
+- Object: `z` +0xb0, `previousZ` +0xb4, `landTick` +0xcc, `headingX/Y` +0x120/+0x124 (norm 256), `stateRaw` +0x144 (4 deploying, 6 underground), `levelRaw` +0x148 (level - 1). `targetX/targetY` (+0xa8/+0xac) are the position one tick earlier. `secondaryIndex` is the owner's play number, from 0.
+- `tags` +0xd8 (64 bits, checked 2026-12-11 on live units): 3 CHARGING (battle ram), 2 DASHING (bandit), 5 ATTACKING, 20 INACTIVE (sleeping king tower), 23 TAKING_DAMAGE, 25 ABILITY_DISABLED, 38 COMBAT_DISABLED, 45 CAPTURED, 50 CASTING_ABILITY, 59 ABILITY_PENDING (the last two never seen yet).
+- `commands`: manager +0x38 -> list (data +0x08, count +0x14). Command: tap tick +0x10, account +0x14/+0x18, caster object +0x28 (ability), x/y +0x2c/+0x30, card data +0x38, card parameter +0x48, play number +0x50 (from 1). A card lands 20 ticks after its tap; the client knows it about 10 ticks before.
+- `abilityTimers`: both players' ability controllers (same fields as `abilityRuntime`).
+- `observe-atomic` reads both views again when a unit changed between them without the tick moving (`seal`); this was the cause of `rich object authoritative identity fields mismatch`.
+
 ### Built-in Diagnostic Commands in `cr_reader`
 - `vtables`: lists active object vtables (quick recalibration after a game update).
 - `proj`: inspects projectile objects (`4M..5M`) and `read_projectile` control fields.

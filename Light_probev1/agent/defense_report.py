@@ -18,6 +18,7 @@ from pathlib import Path
 
 ENOUGH_ELIXIR = 4.0
 CALM_S = 3.0
+JUST_BEFORE_S = 2.0       # une carte posee si peu avant l'attaque y repond deja
 
 
 def _played(r: dict) -> bool:
@@ -37,9 +38,11 @@ def analyse(decisions: Path) -> dict | None:
     keys = set().union(*((r.get("tower_hp") or {}).keys() for r in rows))
     attacks, cur, calm_since = [], None, None
     lost_waiting = lost_total = 0.0
-    prev = None
+    prev = last_play = None
     for r in rows:
         t = r["t"]
+        if _played(r):
+            last_play = t
         if prev is not None:
             drop = max(0.0, _hp_total(prev, keys) - _hp_total(r, keys))
             lost_total += drop
@@ -51,7 +54,8 @@ def analyse(decisions: Path) -> dict | None:
         if r["threats"] > 0:
             calm_since = None
             if cur is None:
-                cur = {"start": t, "tick": r["tick"], "first_play": None, "hp_lost": 0.0,
+                cur = {"start": t, "tick": r["tick"],
+                       "first_play": t if last_play is not None and t - last_play <= JUST_BEFORE_S else None, "hp_lost": 0.0,
                        "elixir": r.get("elixir", 0.0), "max_threats": 0, "lanes": [0, 0]}
             cur["max_threats"] = max(cur["max_threats"], r["threats"])
             for i, n in enumerate(r.get("threat_lanes") or (0, 0)):

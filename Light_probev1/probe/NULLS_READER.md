@@ -68,6 +68,10 @@ Mirror: copies the last card played by its owner, pointed at player+0x258 (copy 
 
 The engine's hand-visibility hint used by cr_reader reports both hands as visible on Null's, so it cannot tell the players apart. The reader reads the logged-in account instead: static pointer libg+0x1b7d580 -> client profile (vtable libg+0x1a26758), account id (hi, lo) at +0x18/+0x1c, repeated at +0x24 (checked). It is emitted as `localAccountId`; the bridge picks the battle player with that account first ("game account"), then falls back to remembered accounts and the elixir-bar check. Live check: 130/130 readings on the right side over 3 matches (sides 0 and 1). Works for any account and any deck.
 
+## Unit extras, commands on their way, ability timers (11/12/2026)
+
+Same fields as cr_reader (see READER.md), offsets from `third_party/sfnet/data/client_sources_v7.json` (same 16.635 layout): z +0x8c, previous z +0x90, landing tick +0xa8, heading +0xf8/+0xfc, state +0x11c, level +0x120, tags +0xb0. Commands: manager +0x38 as on CR, but x/y at +0x28/+0x2c. Checked live: 17,308 unit readings with a valid heading, 13/13 commands (12 cards, 1 ability) with the right player and place. SF-Net won its first 3 Null's battles with it (11/12/2026).
+
 ## Robustness
 
 - Units killed with overkill damage have negative HP in memory: the reader reports 0 (the bridge also clamps HP and shield to 0).

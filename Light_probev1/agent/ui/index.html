@@ -320,9 +320,11 @@ function setText(id,t){const e=$(id);if(e&&e.textContent!==t)e.textContent=t}
 function slotsInit(){$("slots").innerHTML=[0,1,2,3].map(i=>`<div class="slot dim" id="sl${i}"><div class="sn"><span id="sl${i}n">Slot ${i+1}</span><span id="sl${i}p">0%</span></div><div class="bar"><i id="sl${i}b" style="width:0"></i></div></div>`).join("")}
 function fillSelect(sel,vals,cur,lab){sel.innerHTML=vals.map(v=>`<option value="${esc(v)}" ${v===cur?"selected":""}>${esc(lab?lab(v):v)}</option>`).join("")}
 function modelLabel(n){const m=S.models.find(x=>x.name===n);return m?`${m.tag} · ${m.name} (${m.mb} MB)`:n}
-function renderModelSelect(){const sel=$("sel-model");if(document.activeElement===sel)return;
-  if(!S.filtered.length){sel.innerHTML=`<option>No model for this bridge</option>`;return}
-  const key=S.filtered.join("|")+"#"+S.selected;if(sel.dataset.k===key)return;sel.dataset.k=key;fillSelect(sel,S.filtered,S.selected,modelLabel)}
+/* the list must always show the model that will really play (each world keeps its own) */
+function renderModelSelect(){const sel=$("sel-model"),key=S.filtered.join("|");
+  if(!S.filtered.length){if(sel.dataset.k!=="-"){sel.dataset.k="-";sel.innerHTML=`<option>No model for this bridge</option>`}return}
+  if(sel.dataset.k!==key){sel.dataset.k=key;fillSelect(sel,S.filtered,S.selected,modelLabel)}
+  if(S.selected&&sel.value!==S.selected)sel.value=S.selected}
 function applyCfg(){const c=S.cfg;
   document.querySelectorAll("[data-sw]").forEach(b=>b.setAttribute("aria-checked",!!c[b.dataset.sw]));
   document.querySelectorAll("[data-num]").forEach(i=>{if(document.activeElement!==i)i.value=c[i.dataset.num]});
@@ -345,7 +347,7 @@ function showPage(p){S.page=p;document.querySelectorAll(".page").forEach(e=>e.cl
 
 /* ---------- models page ---------- */
 function renderModels(){const sel=S.selected,w=W[S.world];
-  const br=[["Light V4","PolicySessionV4"],["cr-rl","CrRlSession"],["Buttercup","ButtercupSession"],["GolemSmash","GolemSmashSession"]];
+  const br=[["Light V4","PolicySessionV4"],["cr-rl","CrRlSession"],["Buttercup","ButtercupSession"],["GolemSmash","GolemSmashSession"],["SF-Net","SfNetSession"]];
   const cur=S.models.find(m=>m.name===sel);
   $("bridges").innerHTML=br.map(([t,c])=>{const ms=S.models.filter(m=>m.tag===t),on=cur&&cur.tag===t;return `<div class="box bc ${on?"on":""}"><h3>${t}<span class="tag">${on?"Active":"Available"}</span></h3><div class="m mono">${c}</div><div class="note">${ms.length} model(s)${ms[0]?" · default deck "+esc(ms[0].deck):""}</div></div>`}).join("");
   $("mtable").innerHTML=S.models.length?S.models.map(m=>{const on=m.name===sel;return `<tr class="${on?"on":""}"><td class="mono">${esc(m.name)}</td><td>${esc(m.tag)}</td><td>${esc(m.deck)}</td><td class="r mono">${m.mb} MB</td><td>${esc(m.record)}</td><td class="r">${on?`<span class="res use">In use · ${w.name}</span>`:`<button class="btn" data-use="${esc(m.name)}">Use model</button>`}</td></tr>`}).join(""):`<tr><td colspan="6"><div class="empty"><b>No model yet</b>Import a .pt or .onnx file to get started.</div></td></tr>`}
@@ -392,7 +394,8 @@ function applyPoll(r){
   if(r.hero){setText("hmodel",`Bridge ${r.hero.bridge} · Model ${r.hero.model} · ${r.hero.mb} MB`);setText("hhist",r.hero.hist)}else{setText("hmodel","No model selected · import a model in Models & Bridges");setText("hhist","")}
   const dk=$("deck");dk.textContent=r.deck.text;dk.className="deck "+r.deck.kind;
   // models select
-  const fk=r.filtered.join("|");if(fk!==S.filtered.join("|")||r.selected!==S.selected){S.filtered=r.filtered;S.selected=r.selected;renderModelSelect();if(S.page==="models")renderModels()}
+  const fk=r.filtered.join("|");if(fk!==S.filtered.join("|")||r.selected!==S.selected){S.filtered=r.filtered;S.selected=r.selected;if(S.page==="models")renderModels()}
+  renderModelSelect();
   // neural
   const n=r.neural;$("n-badge").textContent=n.active?"Live":(r.running?"Waiting for match":"Idle");$("n-badge").classList.toggle("on",n.active);
   setText("n-act",`ACT ${Math.round(n.act*100)}% · WAIT ${100-Math.round(n.act*100)}%`);

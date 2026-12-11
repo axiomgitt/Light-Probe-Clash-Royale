@@ -254,7 +254,7 @@ class Geometry:
     arena_left: int = 40
     arena_right: int = 860
     mirror_x: bool = False
-    bottom_margin: float = 35.0
+    bottom_margin: float = 0.0       # marge basse minimale en pixels (Null's en demande une plus grande)
     ui: dict[str, tuple[int, int]] = field(default_factory=lambda: {
         "play_again": (310, 1652),
         "result_ok": (590, 1652),
@@ -321,8 +321,10 @@ class Geometry:
             row = 31 - row
         x = self.arena_left + (col + 0.5) * (self.arena_right - self.arena_left) / 18.0
         y = self.arena_top + (row + 0.5) * (self.arena_bottom - self.arena_top) / 32.0
-        # Evite de cliquer dans la bordure basse non jouable sur la derniere ligne (ex. derriere le Roi).
-        y = min(y, self.arena_bottom - float(self.bottom_margin))
+        # Derniere ligne (derriere le Roi) : son centre tombe sous la zone jouable, le jeu refuse la carte
+        # (25 refus sur 25 a y=1455 en 900x2000, aucun refus au centre de la ligne au-dessus, y=1431).
+        row_height = (self.arena_bottom - self.arena_top) / 32.0
+        y = min(y, self.arena_bottom - max(float(self.bottom_margin), 1.5 * row_height))
         if self.mirror_x:
             x = self.width - x
         return (int(round(x)), int(round(y)))
@@ -2341,7 +2343,10 @@ def run_single_match(
     use_hybrid = bool(getattr(args, "hybrid", False))
     use_stochastic = bool(getattr(args, "stochastic", False))
     use_sample = use_hybrid or use_stochastic
-    if getattr(loaded, "is_golemsmash", False):
+    if getattr(loaded, "is_sfnet", False):
+        from sfnet_adapter import SfNetSession
+        session = SfNetSession(loaded, owner=owner)
+    elif getattr(loaded, "is_golemsmash", False):
         from golemsmash_adapter import GolemSmashSession
         # GolemSmash tire ses actions comme le bot.py de son auteur (temperature 0.25).
         session = GolemSmashSession(loaded, owner=owner, temperature=0.25, sample=True)
@@ -2468,7 +2473,8 @@ def run_single_match(
     end_streak = 0
     last_winner: int | None = None
     sync_confirm = bool(getattr(args, "sync_confirm", False))
-    target_step_s = DECISION_TICKS * TICK_MS / 1000.0
+    # SF-Net choisit lui-meme ses ticks de decision : il faut lui montrer des trames plus souvent
+    target_step_s = getattr(session, "decision_ticks", DECISION_TICKS) * TICK_MS / 1000.0
     decide_errors: dict[str, int] = {}
     inactive_since: float | None = None  # sonde inactive depuis (tolerance de revalidation)
     with RotatingJsonlWriter(out / "decisions.jsonl") as log:
@@ -2780,7 +2786,13 @@ def run(args: argparse.Namespace) -> dict:
     from buttercup_adapter import is_buttercup_checkpoint, load_buttercup_checkpoint
     from cr_rl_adapter import is_cr_rl_checkpoint, load_cr_rl_checkpoint
     from golemsmash_adapter import is_golemsmash_checkpoint, load_golemsmash
-    if is_golemsmash_checkpoint(args.checkpoint):
+    try:
+        from sfnet_adapter import is_sfnet_checkpoint, load_sfnet
+    except ImportError:          # pont local, absent des versions publiees
+        is_sfnet_checkpoint, load_sfnet = (lambda _path: False), None
+    if is_sfnet_checkpoint(args.checkpoint):
+        loaded = load_sfnet(args.checkpoint, device=args.device)
+    elif is_golemsmash_checkpoint(args.checkpoint):
         loaded = load_golemsmash(args.checkpoint, device=args.device)
     elif is_buttercup_checkpoint(args.checkpoint):
         loaded = load_buttercup_checkpoint(args.checkpoint, device=args.device)

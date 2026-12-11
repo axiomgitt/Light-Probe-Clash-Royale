@@ -94,7 +94,7 @@ if FROZEN:
 WORLD_KEYS = {"cr": L.GAME_CR, "nr": L.GAME_NULLS}
 KEY_OF = {v: k for k, v in WORLD_KEYS.items()}
 WORLD_MAP_PATH = lambda: L.RUNS_DIR / "worlds.json"  # noqa: E731
-BRIDGES = (L.BRIDGE_ALL, L.BRIDGE_LIGHT_V4, L.BRIDGE_CR_RL, L.BRIDGE_BUTTERCUP, L.BRIDGE_GOLEMSMASH)
+BRIDGES = (L.BRIDGE_ALL, L.BRIDGE_LIGHT_V4, L.BRIDGE_CR_RL, L.BRIDGE_BUTTERCUP, L.BRIDGE_GOLEMSMASH, L.BRIDGE_SFNET)
 DECKS = (L.DECK_AUTO, L.DECK_GRAVEYARD, L.DECK_ANY)
 
 DEFAULT_CFG = {
@@ -512,6 +512,8 @@ class Api:
         self._cfg[key] = value
         if key == "bridge":
             self._pick_model(self._selected["name"] if self._selected else None)
+            if self._selected:  # the bridge choice can change the model: remember it for this world
+                self._world_models[WORLD_KEYS[self._cfg["world"]]] = self._selected["name"]
         if key == "top":
             _set_topmost(bool(value))
         if key == "overlay":
@@ -669,7 +671,7 @@ class Api:
         self._session_t0 = time.monotonic()
         self._session_world = self._cfg["world"]
         self._runs_before = self._session_dirs()
-        self._log(f"Start requested · {WORLD_KEYS[self._session_world]}", "system")
+        self._log(f"Start requested · {WORLD_KEYS[self._session_world]} · model {info['name']}", "system")
         threading.Thread(target=self._run_session, args=(info,), daemon=True).start()
         return {"ok": True}
 

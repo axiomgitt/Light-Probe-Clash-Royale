@@ -63,6 +63,7 @@ BRIDGE_LIGHT_V4 = "Light V4 (PolicySessionV4)"
 BRIDGE_CR_RL = "cr-rl-public (Net)"
 BRIDGE_BUTTERCUP = "Buttercup by B) (v3)"
 BRIDGE_GOLEMSMASH = "GolemSmash (ONNX)"
+BRIDGE_SFNET = "SF-Net (local)"
 
 GAME_CR = "Clash Royale"
 GAME_NULLS = "Null's Royale"
@@ -168,6 +169,8 @@ def detect_checkpoint_bridge(path: Path) -> str:
             for name in zf.namelist():
                 if name.endswith("data.pkl"):
                     blob = zf.read(name)
+                    if b"sf-net-v1" in blob:
+                        return BRIDGE_SFNET
                     if b"gate_window_ms" in blob and b"gate_actions" in blob:
                         return BRIDGE_BUTTERCUP
                     if b"noop_bias" in blob and b"unit_emb.weight" in blob:
@@ -186,6 +189,8 @@ def bridge_meta(bridge: str) -> tuple[str, str, str]:
         return "cr-rl", "CrRlSession", ACCENT_VIOLET_SOFT
     if bridge == BRIDGE_GOLEMSMASH:
         return "GolemSmash", "GolemSmashSession", ACCENT_AMBER
+    if bridge == BRIDGE_SFNET:
+        return "SF-Net", "SfNetSession", ACCENT_WARN
     return "Light V4", "PolicySessionV4", ACCENT_CYAN
 
 
@@ -200,6 +205,8 @@ def expected_deck_for_model(name: str, bridge: str) -> tuple[str, set[int]]:
         return "General / Meta", set()
     if bridge == BRIDGE_GOLEMSMASH:
         return "Golem (any deck)", set()
+    if bridge == BRIDGE_SFNET:
+        return "Any deck", set()
     return "General", set()
 
 
@@ -1125,7 +1132,7 @@ class LightLauncherApp(tk.Tk):
         tk.Label(cfg_card, text="Bridge", font=("Segoe UI", 8), bg=BG_SURFACE, fg=FG_SUB).pack(anchor="w", pady=(0, 3))
         self._combo_bridge = ttk.Combobox(
             cfg_card, textvariable=self._bridge_var,
-            values=(BRIDGE_ALL, BRIDGE_LIGHT_V4, BRIDGE_CR_RL, BRIDGE_BUTTERCUP, BRIDGE_GOLEMSMASH),
+            values=(BRIDGE_ALL, BRIDGE_LIGHT_V4, BRIDGE_CR_RL, BRIDGE_BUTTERCUP, BRIDGE_GOLEMSMASH, BRIDGE_SFNET),
             state="readonly", font=("Segoe UI", 9), style="Dark.TCombobox",
         )
         self._combo_bridge.pack(fill=tk.X, pady=(0, 8))
@@ -1256,6 +1263,7 @@ class LightLauncherApp(tk.Tk):
             (BRIDGE_CR_RL, "cr-rl-public", "CrRlSession", "General / Meta"),
             (BRIDGE_BUTTERCUP, "Buttercup by B)", "ButtercupSession", "Evo Ebarbs / Ram"),
             (BRIDGE_GOLEMSMASH, "GolemSmash", "GolemSmashSession", "Golem (any deck)"),
+            (BRIDGE_SFNET, "SF-Net", "SfNetSession", "Any deck"),
         ]
         for idx, (bfull, btitle, bcls, bdeck) in enumerate(bridge_defs):
             cnt = sum(1 for m in self._all_models if m["bridge"] == bfull)
